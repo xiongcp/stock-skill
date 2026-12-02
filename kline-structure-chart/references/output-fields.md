@@ -174,7 +174,8 @@
 | `structure.abc_scenario` | 主 ABC 浪型：方向 `direction`、A/B 端点、`b_retrace`（B 回撤 A 的比例）、`c_progress`（C 浪进度与所处阶段 `phase`）、测算位 `levels`、`count_invalidation`（收盘越过即此计数失效） | 价格 / 比例 | 是（无 ABC 时） | experimental | 只按 `phase` 原文描述，不自行数浪 |
 | `structure.wave_counts` | 浪型计数列表：第一项 `role = "主计数"`（与 `abc_scenario` 相同），其后最多 2 个 `role = "备选计数"`（A 浪起点不同、测算位也不同的另一种数法）；每项另有 `a_range_atr`（A 浪幅度，ATR 倍数） | 价格 / 倍数 | 否（无 ABC 时为空数组） | experimental | 先说主计数，再说备选数法及各自的否定条件；**备选不代表可能性大小** |
 | `structure.patterns` | 识别到的蜡烛、波段与背离形态：`pattern`、`name_cn`、`category`、`direction`、`observed_at`（形态日）、`confirmed_at`（确认日）、`volume_confirmed`、`formula_verified`（代入数值的判定公式） | 对象数组 | 否（可为空数组） | stable | 只引用 `name_cn` 与 `formula_verified` |
-| `structure.smc` | 算法结构区：`fvgs[]`（公允价值缺口，`status` 为 `ACTIVE` / `MITIGATED` 等）、`order_blocks[]`、`structure_breaks[]`、`note` | 价格区间 | 否（子数组可为空） | experimental | "算法结构区"，不说成机构真实挂单 |
+| `structure.extended_patterns` | 扩展背离与压缩 K 线（MACD 背离、OBV 背离、隐藏 RSI 背离、Inside Bar / NR4 / NR7）：最近 4 条 `{pattern, name_cn, direction, observed_at}`；只描述，不参与规则分与风控 | 对象数组 | 否（可为空数组） | experimental | 按 `name_cn` 描述已发生的形态，不预测方向 |
+| `structure.smc` | 算法结构区：`fvgs[]`（公允价值缺口，`status` 为 `ACTIVE` / `MITIGATED` 等）、`order_blocks[]`、`structure_breaks[]`、`note`；新增 `choch[]`（`BULLISH_CHOCH` / `BEARISH_CHOCH`，最近 2 条 `{type, day, broken_level, pivot_day}`）、`liquidity_pools[]`（`EQH` / `EQL` 等高/等低点流动性池，最近 2 条 `{kind, zone, swept}`）、`premium_discount`（`equilibrium`、`position_pct`、`current_zone`、`bull_ote_zone`、`bear_ote_zone`）与 `pivot_sequence`（近 6 个拐点结构链） | 对象 / 价格区间 | 否（子数组可为空，`premium_discount` 可空） | experimental | "算法结构区"，不说成机构真实挂单 |
 | `structure.volume_profile` | Volume Profile 近似成交分布的 `poc_price`（成交最密集价位）、`vah_price` / `val_price`（70% 价值区上下沿），另有 `value_area_coverage`、`lookback_bars`、`approximation_method`、`note`；24 个价格桶明细在 `chart_data.json` | 价格 | 数据不足时三个价位可空 | stable | "成交密集区"，**不是真实持仓筹码** |
 | `structure.tested_zones` | 多次测试价区：`atr_abs`、`atr_basis`、`prev_bar_day`；`scales[]` 依次为主级别 `MAJOR` 与次级别 `MINOR`，各含 `zigzag_threshold_pct`、`skipped_reason`、`zones[]`、`head_shoulders[]`、`platform`；`changes[]` 为与上一根已收盘K线相比的变化。明细见下表 | 对象 | 结构层不计算时为 `null`；级别跳过时 `skipped_reason` 非空、`zones` 为空 | experimental | 先说主级别再说次级别，按 `summary_cn` 原文转述；测试次数只是计数 |
 
@@ -207,6 +208,8 @@
 | `indicators.momentum` | 动量指标：`rsi14`（0~100，不单独作为买卖依据）、`rsi14_prev`（前一根K线的 RSI14，普通指标）、`macd_dif` / `macd_dea` / `macd_hist`、`stoch_k` / `stoch_d`、`rvol20`（当日成交量 / 近 20 日均量，倍数） | 数值 | 历史不足时可空 | stable | "量能为 20 日均量的 X 倍" |
 | `indicators.volatility` | 波动率指标：`atr14`、`atr20_pct`（占价格百分比）、`bb_upper` / `bb_mid` / `bb_lower`、`bbw`、`bbw_percentile_120`（近 120 日带宽分位，低表示收敛） | 价格 / % / 0~100 | 否 | stable | — |
 | `indicators.qlib_factors` | 量价因子：实体占比、上下影线比、量价相关、ATR 归一化动量、20/60 日年化波动及其比值、`vwap20_deviation_atr`、`vpa_pullback_dryup`、`vpa_upthrust_distribution` 等 | 比值/布尔 | 是 | experimental | 只在用户追问时解释 |
+| `indicators.tv_indicators` | 精简看盘指标快照：`obv`、`mfi14`、`cmf20`、`kdj_k` / `kdj_d` / `kdj_j`、`cci20`、`willr14`、`kc_upper` / `kc_lower`（Keltner 通道）、`ttm_squeeze_on` / `ttm_squeeze_state` / `ttm_squeeze_momentum`、`ichimoku_cloud_position`（因果一目均衡云相对位置）、`avwap_ytd` / `avwap_swing_high` / `avwap_swing_low`（自动锚定 VWAP）、`pivot_weekly_p` / `pivot_monthly_p`（上周/上月经典枢轴点 P；完整序列与全套 R1~R3/S1~S3 留在 `chart_data.json`） | 价格 / 数值 / 枚举 | 是（历史不足时部分子项可空） | experimental | 客观转述指标值与状态（如 TTM Squeeze 只说波动压缩/释放，不预测突破方向） |
+| `indicators.mtf_technicals` | 多周期客观技术条件汇总：`1D`、`1W`、`1M` 三个键，每周期含 `label_cn` 与 `bull` / `neutral` / `bear` 条件计数（历史不足时为 `null`）；只描述，不改变规则分与风控 | 对象 | 是 | experimental | 转述各周期偏多/中性/偏空条件条数，**严禁称为胜率、概率或"强烈买入/卖出建议"** |
 
 ## `scenarios`
 
@@ -312,7 +315,7 @@
 | 字段 | 含义 | 取值 / 单位 | 可否为空 | 对外怎么说 |
 | --- | --- | --- | --- | --- |
 | `schema_version` | 与 `result.json` 同一契约版本 | 如 `6.0.0` | 否 | 一般不需要提 |
-| `causal_replay_audit.*` | 无前视审计：`checked_cutoffs`、`modules_audited`（含 `market_layer` 项，审计大盘层只用截面日及之前的基准K线）、`modules_skipped`（没有基准或标的已收盘K线少于 460 根时为 `["market_layer"]`，表示该项未审计，不记为通过）、`mismatches_count`、`passed` | — | 否 | "无前视审计通过（检查 N 个截面）"；只说明没用到未来数据，不说明策略有效 |
+| `causal_replay_audit.*` | 无前视审计：`checked_cutoffs`、`modules_audited`（含 `market_layer` 与 `tv_indicators_and_smc` 项，审计大盘层与看盘指标/SMC 只用截面日及之前的数据）、`modules_skipped`（没有基准或标的已收盘K线少于 460 根时含 `"market_layer"`，表示该项未审计，不记为通过）、`mismatches_count`、`passed` | — | 否 | "无前视审计通过（检查 N 个截面）"；只说明没用到未来数据，不说明策略有效 |
 | `backtest.method` / `entry_rule` | `LIVE_PLAN_REPLAY_V6`：每个决策日只用当时数据调用线上同一流水线；次日开盘落在入场区才成交 | — | 否 | 原文转述规则 |
 | `backtest.decision_window` | 回放区间、决策日数、步长 | — | 否 | — |
 | `backtest.actions_seen` | 各动作标签出现次数 | 次 | 否 | — |
@@ -325,5 +328,6 @@
 | `backtest.action_forward_returns.*` | 各动作标签之后的未来 H 日平均/中位收益与上涨占比 | 个 / % | 无样本时为空 | 不对外转述（只供维护者诊断）；上涨占比是频率数字，不要说成上涨概率 |
 | `backtest.veto_reason_counts` | 回放期间各否决编码出现次数 | 次 | 否（可为空对象） | — |
 | `backtest.sample_trades[]` | 成交样例：入场/出场日与价、`outcome`（`TP_BARRIER` / `SL_BARRIER` / `TIME_BARRIER` / `LOCKED_LIMIT_DOWN_UNTIL_END`（一字跌停锁到数据末尾，按锁定价计亏损）等）、`net_return` | — | 否 | — |
+| `backtest.all_trades[]` / `equity_curve[]` | 全部回放成交记录（用于看板 Strategy Tester 交易列表与图表跳转）与逐笔净值/回撤曲线（`day`、`equity`、`drawdown_pct`） | 对象数组 | 否（无成交时为空） | 供离线终端 Strategy Tester 渲染，不单独外推为未来收益 |
 | `backtest.sample_size_warning` | 成交少于 30 笔时的提示 | 文本 | 是 | 有则原文转述 |
 | `backtest.conformal_forecast_oos.*` | 正常波动范围的样本外覆盖：无重叠截面 `evaluated_cutoffs` 与覆盖率，以及与主报告一致的滚动全截面覆盖率 | 比例 | 否 | 与 `volatility_range.calibration_audit` 一起说明 |

@@ -121,6 +121,7 @@
         "abc_scenario": { "type": ["object", "null"], "x-stability": "experimental" },
         "wave_counts": { "type": "array", "x-stability": "experimental" },
         "patterns": { "type": "array", "x-stability": "stable" },
+        "extended_patterns": { "type": "array", "x-stability": "experimental" },
         "smc": { "type": "object", "x-stability": "experimental" },
         "volume_profile": {
           "type": "object", "x-stability": "stable",
@@ -164,7 +165,9 @@
         "trend": { "type": "object", "x-stability": "stable" },
         "momentum": { "type": "object", "x-stability": "stable" },
         "volatility": { "type": "object", "x-stability": "stable" },
-        "qlib_factors": { "type": "object", "x-stability": "experimental" }
+        "qlib_factors": { "type": "object", "x-stability": "experimental" },
+        "tv_indicators": { "type": ["object", "null"], "x-stability": "experimental" },
+        "mtf_technicals": { "type": ["object", "null"], "x-stability": "experimental" }
       }
     },
     "scenarios": {

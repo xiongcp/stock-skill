@@ -21,12 +21,11 @@
       "symbol": "00700.HK",
       "market": "HK",
       "asset_type": "equity",
-      "display_bars": 120,
-      "structure_bars": 120,
       "horizon_bars": 15,
       "max_risk_pct": 0.01,
       "color_scheme": "auto",
-      "as_of": "2026-10-15"
+      "as_of": "2026-10-15",
+      "adjustment": "total_return"
     }
   },
   "quality": {
@@ -38,7 +37,7 @@
     "warnings": [],
     "notes": [
       "标的日线剔除 7 根占位K线（成交量为 0 且开高低收四价相同，多为半日市缺数、停牌或停市日按前收盘价补出，非真实成交），未用其他来源补数：2022-01-31、2024-12-24、2024-12-31、2025-01-28、2025-12-24、2025-12-31、2026-02-16",
-      "result.json 超出体积预算，已依次裁剪：去掉基准浪型的备选计数；基准关键价位每侧只保留离收盘最近的几档；去掉次级别已破位的多次测试价区；其余字段未裁剪"
+      "result.json 超出体积预算，已依次裁剪：去掉基准浪型的备选计数；基准关键价位每侧只保留离收盘最近的几档；去掉次级别已破位的多次测试价区；去掉次级别多次测试价区的文字摘要；其余字段未裁剪"
     ],
     "provenance_errors": [],
     "completed_bars_total": 1222,
@@ -188,6 +187,9 @@
     "regime_score": 20.5,
     "relative_strength_vs_index": 0.9901,
     "benchmark_missing": false,
+    "benchmark_as_of": "2026-10-15",
+    "relative_strength_as_of": "2026-10-15",
+    "benchmark_lag_sessions": 0,
     "source": "YAHOO_DAILY(^HSI)",
     "bench_ret1": -0.010342,
     "bench_ret5": 0.011643,
@@ -1272,6 +1274,26 @@
         "formula_verified": "0 < PriorLow20(419.00)-Low(416.40)=2.60 <= 0.65*ATR(11.58) AND Close(423.00) > PriorLow20 AND Close > Open(420.00) AND LowerWickRatio(0.50) >= 0.42 (RVOL=0.45)"
       }
     ],
+    "extended_patterns": [
+      {
+        "pattern": "NR7_COMPRESSION",
+        "name_cn": "NR7 七日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-02"
+      },
+      {
+        "pattern": "NR7_COMPRESSION",
+        "name_cn": "NR7 七日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-06"
+      },
+      {
+        "pattern": "NR4_COMPRESSION",
+        "name_cn": "NR4 四日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-13"
+      }
+    ],
     "smc": {
       "fvgs": [],
       "order_blocks": [
@@ -1297,7 +1319,39 @@
           "formula_verified": "Close[2026-10-08](411.40) < SwingLow[2026-09-18](419.00)"
         }
       ],
-      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。"
+      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。",
+      "choch": [
+        {
+          "type": "BEARISH_CHOCH",
+          "day": "2026-10-08",
+          "broken_level": 419.0,
+          "pivot_day": "2026-09-18"
+        }
+      ],
+      "liquidity_pools": [
+        {
+          "kind": "EQL",
+          "zone": [
+            419.0,
+            419.4
+          ],
+          "swept": true
+        }
+      ],
+      "premium_discount": {
+        "equilibrium": 441.2,
+        "position_pct": -2.7,
+        "current_zone": "DISCOUNT",
+        "bull_ote_zone": [
+          428.5,
+          435.96
+        ],
+        "bear_ote_zone": [
+          446.44,
+          453.9
+        ]
+      },
+      "pivot_sequence": "HL→LH→LL→LH→EQL→HH"
     },
     "volume_profile": {
       "poc_price": 438.12,
@@ -1587,8 +1641,7 @@
                 "NEAREST_ACTIVE",
                 "RECENT"
               ],
-              "intraday_note": null,
-              "summary_cn": "三重底：2026-09-11 419.40、2026-09-18 419.00、2026-10-05 416.40；价区 416.40~419.40，颈线 463.40。收盘站上颈线 463.40 为突破，测量位 510.50；收盘跌破 411.00 判定破位。"
+              "intraday_note": null
             },
             {
               "zone_id": "MINOR-SUPPORT-2026-06-24",
@@ -1641,8 +1694,7 @@
               "selected_because": [
                 "RECENT"
               ],
-              "intraday_note": null,
-              "summary_cn": "4 次测试的支撑区（第 4 次测试进行中，未确认）：2026-06-24 412.60、2026-06-26 411.00、2026-10-08 411.20、2026-10-15 414.00（未确认）；价区 411.00~412.60，颈线 497.80。第 4 个低点 414.00 尚未确认：之后最高价达到 426.40 即确认；收盘跌破 405.60 判定破位。"
+              "intraday_note": null
             },
             {
               "zone_id": "MINOR-RESISTANCE-2026-10-06",
@@ -1684,8 +1736,7 @@
                 "NEAREST_ACTIVE",
                 "RECENT"
               ],
-              "intraday_note": null,
-              "summary_cn": "双顶：2026-10-06 429.20、2026-10-12 430.40；价区 429.20~430.40，颈线 411.20。收盘跌破颈线 411.20 为破位，测量位 392.00；收盘站上 435.80 判定价区被突破。"
+              "intraday_note": null
             },
             {
               "zone_id": "MINOR-RESISTANCE-2026-09-04",
@@ -1732,8 +1783,7 @@
               "selected_because": [
                 "RECENT"
               ],
-              "intraday_note": null,
-              "summary_cn": "三重顶：2026-09-04 447.60、2026-09-15 446.00、2026-09-28 447.00；价区 446.00~447.60，颈线 419.00。已于 2026-10-15 收盘跌破颈线 419.00，测量位 390.40；收盘站上 453.00 判定价区被突破。"
+              "intraday_note": null
             },
             {
               "zone_id": "MINOR-RESISTANCE-2026-08-20",
@@ -1780,8 +1830,7 @@
               "selected_because": [
                 "RECENT"
               ],
-              "intraday_note": null,
-              "summary_cn": "三重顶：2026-08-20 457.40、2026-08-28 462.20、2026-09-22 463.40；价区 457.40~463.40，颈线 419.00。已于 2026-10-15 收盘跌破颈线 419.00，测量位 374.60；收盘站上 468.80 判定价区被突破。"
+              "intraday_note": null
             }
           ],
           "head_shoulders": [],
@@ -1973,6 +2022,47 @@
       "vwap20_deviation_atr": -1.2718,
       "vpa_pullback_dryup": false,
       "vpa_upthrust_distribution": false
+    },
+    "tv_indicators": {
+      "obv": -104511862.0,
+      "mfi14": 25.87,
+      "cmf20": -0.167,
+      "kdj_k": 44.92,
+      "kdj_d": 40.07,
+      "kdj_j": 54.64,
+      "cci20": -96.55,
+      "willr14": -81.56,
+      "kc_upper": 443.55,
+      "kc_lower": 411.46,
+      "ttm_squeeze_on": false,
+      "ttm_squeeze_state": "OFF",
+      "ttm_squeeze_momentum": -12.5721,
+      "ichimoku_cloud_position": "BELOW_CLOUD",
+      "avwap_ytd": 485.14,
+      "avwap_swing_high": 432.45,
+      "avwap_swing_low": 431.58,
+      "pivot_weekly_p": 421.73,
+      "pivot_monthly_p": 437.8
+    },
+    "mtf_technicals": {
+      "1D": {
+        "label_cn": "偏空条件占优",
+        "bull": 1,
+        "neutral": 3,
+        "bear": 14
+      },
+      "1W": {
+        "label_cn": "偏空条件占优",
+        "bull": 2,
+        "neutral": 3,
+        "bear": 11
+      },
+      "1M": {
+        "label_cn": "偏空条件占优",
+        "bull": 1,
+        "neutral": 3,
+        "bear": 7
+      }
     }
   },
   "scenarios": {
@@ -2088,7 +2178,7 @@
         "target_source_template": "B 浪终点",
         "target_source": "B 浪终点 446.00 (09-15)",
         "invalidation": "C 浪继续创新低超过 1.618×A（跌破 376.80）",
-        "invalidation_template": "C 浪继续创新低超过 1.618×A",
+        "invalidation_template": "C 浪继续创新低超过 1.618×A。公式价无效时，失效价留空并披露原因",
         "invalidation_price": 376.8
       }
     ],
@@ -2197,7 +2287,8 @@
       "invalidation": "收盘站回 427.20 上方止损；收盘站上 447.21 则空头结构失效",
       "constraints": "港股只能卖空港交所指定的可卖空证券，且须先借入股票（禁止无担保卖空）；融券费用另计，以券商为准",
       "warnings": []
-    }
+    },
+    "next_session_limits": null
   },
   "volatility_range": {
     "method": "PER_HORIZON_SPLIT_CONFORMAL_MARTINGALE_V6",
@@ -2613,6 +2704,7 @@
       411.2,
       411.26,
       411.4,
+      411.46,
       412.6,
       413.0,
       413.15,
@@ -2688,12 +2780,14 @@
       431.41,
       431.45,
       431.46,
+      431.58,
       431.6,
       431.71,
       431.8,
       432.0,
       432.2,
       432.4,
+      432.45,
       432.51,
       432.6,
       432.71,
@@ -2740,6 +2834,7 @@
       442.6,
       442.8,
       443.2,
+      443.55,
       443.68,
       444.06,
       444.16,
@@ -2814,6 +2909,7 @@
       480.6,
       482.6,
       483.96,
+      485.14,
       487.32,
       489.18,
       493.06,

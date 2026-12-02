@@ -28,7 +28,7 @@ from contracts import (
     validate_chart_data,
     validate_report,
 )
-from data_gateway import load_bundle
+from data_gateway import load_bundle, load_compare_series
 from evaluation import run_causal_replay_audit, run_plan_backtest
 from market_rules import price_decimals, round_to_tick
 from render_html import render_html
@@ -59,6 +59,8 @@ def run_pipeline(
     allow_network: bool = True,
     run_backtest: bool = False,
     backtest_step: int = 1,
+    compare_symbol: str | None = None,
+    benchmark_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     disp_days = int(request.get("display_bars") or 120)
     horizon_bars = int(request.get("horizon_bars") or 15)
@@ -76,11 +78,10 @@ def run_pipeline(
     if account_equity is not None and not (math.isfinite(float(account_equity)) and float(account_equity) > 0):
         raise ValueError(f"--account-equity 必须是大于 0 的有限数值，got {account_equity}")
     output_dir.mkdir(parents=True, exist_ok=True)
-    bundle = load_bundle(
-        request,
-        input_path=input_path,
-        allow_network=allow_network,
-    )
+    load_kwargs: dict[str, Any] = {"input_path": input_path, "allow_network": allow_network}
+    if benchmark_cache is not None:
+        load_kwargs["benchmark_cache"] = benchmark_cache
+    bundle = load_bundle(request, **load_kwargs)
     # 结构层只算一次：同一份结果写入 JSON 并交给 PNG 渲染器（算图分离）；价格文本按价位表精度，与 report.md 一致
     inst = bundle["target"]["instrument"]
     layer = compute_structure_layer(
@@ -118,9 +119,19 @@ def run_pipeline(
             "backtest": bt_res,
         }
 
+    compare_payload: dict[str, Any] | None = None
+    if compare_symbol:
+        compare_payload = load_compare_series(
+            compare_symbol,
+            layer["view"],
+            market=request.get("market"),
+            as_of=request.get("as_of"),
+            allow_network=allow_network,
+        )
+
     # 先投影并自检，通过后才写任何产物：自检失败时输出目录里不会混入一半新、一半旧的文件
     result = build_result(report, files)
-    chart = build_chart_data(report)
+    chart = build_chart_data(report, backtest=bt_payload, compare=compare_payload)
     try:
         validate_report(result)
         validate_chart_data(chart)
@@ -165,6 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--st", action="store_true", help="Mark CN A-share stock as ST/*ST risk-warning stock")
     parser.add_argument("--ipo-no-limit", action="store_true", help="Mark CN stock as within first 5 IPO trading days without price limit")
     parser.add_argument("--benchmark", default=None, help="Optional benchmark symbol override")
+    parser.add_argument("--compare", default=None, help="Optional second symbol to overlay normalized comparison curve")
     parser.add_argument("--days", type=int, default=120, help="Display bars (60~500)")
     parser.add_argument("--horizon-bars", type=int, default=15, help="Future forecast horizon bars (default 15)")
     parser.add_argument("--as-of", default=None, help="Optional cutoff date YYYY-MM-DD")
@@ -219,14 +231,16 @@ def main(argv: list[str] | None = None) -> int:
         req["as_of"] = args.as_of
 
     try:
-        report = run_pipeline(
-            req,
-            output_dir=Path(args.output_dir),
-            input_path=Path(args.input) if args.input else None,
-            allow_network=not args.offline,
-            run_backtest=args.backtest,
-            backtest_step=max(1, args.backtest_step),
-        )
+        run_kwargs: dict[str, Any] = {
+            "output_dir": Path(args.output_dir),
+            "input_path": Path(args.input) if args.input else None,
+            "allow_network": not args.offline,
+            "run_backtest": args.backtest,
+            "backtest_step": max(1, args.backtest_step),
+        }
+        if args.compare:
+            run_kwargs["compare_symbol"] = args.compare
+        report = run_pipeline(req, **run_kwargs)
     except ContractViolationError as exc:
         # 技能自身的 bug，不是用户参数或行情问题；不写任何产物
         return _fail("INTERNAL_ERROR", str(exc), EXIT_INTERNAL_ERROR)

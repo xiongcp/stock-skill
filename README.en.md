@@ -20,12 +20,12 @@
 
 ### What it does
 
-- **Three markets**: A-shares (Shanghai, Shenzhen and Beijing stocks, ETFs and indices), Hong Kong and US. Each analysis is paired with its market benchmark (CSI 300 / Hang Seng Index / SPY): market first, then the stock.
-- **K-line structure detection**: causal swing points, channel fitting, primary + alternative ABC wave counts and 5-wave impulses, 8 standard scenarios, candlestick / double-bottom-and-top / RSI divergence, SMC (FVG / order blocks / BOS) and a volume profile.
+- **Three markets**: A-shares (Shanghai, Shenzhen and Beijing stocks, ETFs and indices), Hong Kong and US. Each analysis is paired with its market benchmark (CSI 300 / Hang Seng Index / SPY): market first, then the stock; supports `--compare` normalized overlay comparison against a second symbol.
+- **Full TradingView-grade indicators & structure**: causal swing points, channel fitting, primary + alternative ABC wave counts and 5-wave impulses, 8 standard scenarios, tested price zones, candlesticks / double-bottom-and-top / MACD·OBV·RSI divergences / Inside Bar·NR4·NR7; full indicator suite (OBV / MFI / CMF / KDJ / CCI / Will%R / Keltner / TTM Squeeze / causal Ichimoku / auto-anchored AVWAP / weekly & monthly Pivot Points) and a `1D/1W/1M` multi-timeframe technicals condition matrix; advanced SMC (FVG / order blocks / BOS / CHoCH / EQH·EQL liquidity pools / Premium-Discount & OTE) plus Volume Profile / VPVR.
 - **Triple-barrier risk plan**: entry zone, stop, TP1/TP2, move-to-breakeven and position defense; with an account size it computes the share count from the per-trade risk fraction. A very weak market vetoes any long setup.
-- **15-day normal volatility range**: 50% / 80% bands centered on the latest close. They describe the size of moves, not their direction, and come with out-of-sample coverage and the number of independent samples.
-- **No-lookahead backtest**: on every historical decision day the live pipeline is rerun with only the data available up to that day. The fill win rate comes with a Wilson 95% interval and the sample size.
-- **One computation, several outputs**: `*_result.json` (stable contract), a 1920×1160 PNG structure chart, an offline interactive HTML dashboard and a Chinese Markdown report all come from the same computation. `lint_response.py` blocks invented prices and probability claims in the agent's reply.
+- **15-day normal volatility range & no-lookahead backtest**: 50% / 80% bands centered on the latest close (move magnitude only, no direction, with out-of-sample coverage and independent sample count); day-by-day live-pipeline replay producing full trade lists, equity/drawdown curves and Wilson 95% intervals.
+- **100+ watchlist screener & conditional alerts**: `scan_watchlist.py` shares benchmark & VIX caches per market with rate-limited concurrency to generate a Screener and a 2×2 multi-chart offline workbench HTML; `check_alerts.py` exports breakout/breakdown/stop/TP1/breakeven rules and checks them against closed real bars.
+- **One computation, several outputs (zero-CDN · Cloudflare Worker ready)**: `*_result.json` (stable contract ≤ 80 KB), a 1920×1160 PNG structure chart, a TradingView-style offline interactive HTML terminal (~118 KB gzip, well under Cloudflare Worker's 1 MB limit) and a Chinese Markdown report all come from the same computation. `lint_response.py` blocks invented prices and probability claims in the agent's reply.
 
 ### Why it helps
 
@@ -288,26 +288,44 @@ On failure the script exits non-zero: `[DATA_UNAVAILABLE]` means real data could
 
 ## 4. Using it in an AI agent
 
-Just ask in plain language; names, pinyin and tickers all work:
+Once installed, just ask in plain language — names, pinyin and tickers all work. Copy any of these four workflows directly into Claude Code, Codex, Cursor, Gemini CLI or another agent:
 
-- "Analyze NVIDIA's K-line structure and support/resistance."
-- "Roughly how wide is the normal volatility range of Tencent 00700.HK over the next two weeks? Include a historical backtest."
-- "What is the risk plan for NVDA right now? My account is 100,000 USD and I risk at most 1% per trade."
+### 4.1 Ready-to-use agent prompts
+
+- **1) Single stock structure + position sizing + no-lookahead backtest**:
+  > "Analyze NVDA.US K-line structure, SMC order blocks, TTM Squeeze and support/resistance. My account is 100,000 USD and I risk at most 1% per trade. Include a backtest and give me the offline dashboard path."
+- **2) Cross-symbol normalized overlay (`+Compare`)**:
+  > "Analyze NVDA.US structure and 15-day normal volatility range, overlay AMD.US normalized comparison in the dashboard, and include the Strategy Tester backtest."
+- **3) 100+ stock watchlist screening (Watchlist workbench)**:
+  > "Batch-scan my watchlist (`600519.SH, 300308.SZ, 00700.HK, NVDA.US, ...` or my symbols file), rank by rule score and relative strength vs benchmark, highlight symbols in TTM Squeeze without a risk veto, and generate the 2×2 offline workbench HTML."
+- **4) Key-level conditional alerts export & close-of-day check**:
+  > "Export breakout, breakdown, stop-loss, TP1 and +0.90R breakeven alert rules from the latest analysis (or watchlist scan), and check which ones triggered on the latest closed real bars."
+
+Other everyday prompts:
+- "Roughly how wide is the normal volatility range of Tencent 00700.HK over the next two weeks? Show the 1D/1W/1M technicals matrix and backtest."
 - "Show me the current structure of the SSE Composite and the ChiNext index."
 
 The agent follows the skill's rules:
 
 1. If only a name is given, it first looks up the ticker with `scripts/resolve_symbol.py` via Tencent securities search. If several securities match (for example "腾讯" / Tencent), it asks you to choose instead of guessing from memory.
-2. It picks arguments by question type (share counts only when you give an account size, `--backtest` only when you ask for a backtest) and runs the script.
+2. It routes automatically to the right script and flags (`analyze_and_forecast.py` for single symbols, `--compare` for overlays, `--backtest` for Strategy Tester, `scan_watchlist.py` for 100+ watchlists, `check_alerts.py` for alert export/check).
 3. It checks data quality first: `UNAVAILABLE` gives no price levels at all; `PARTIAL` puts the warning at the top of the answer.
-4. It builds the answer on the generated `*_report.md`, in this order: market → future normal volatility range → risk plan → structure and conditional scenarios → backtest → file paths → disclaimer. Numbers from the report must not be changed.
-5. If the risk officer vetoes a long setup, the veto reason comes first. It never gives numbers like "probability of going up".
+4. It builds the answer on the generated `*_report.md`, in this order: market → future normal volatility range → risk plan → structure and conditional scenarios → backtest → file paths → disclaimer. Numbers from the report must not be changed, and replies are checked by `lint_response.py`.
+5. If the risk officer vetoes a long setup, the veto reason comes first. It never gives "probability of going up" or "strong buy" wording.
 
-Complete examples (reports, charts and a reference reply generated from real data) are in [examples/](examples/README.md).
+### 4.2 Navigating the offline interactive terminal
+
+Both `*_dashboard.html` and `watchlist_workbench.html` are single-file, zero-CDN HTML files you can double-click offline:
+
+- **Timeframes & scales**: switch `1D / 1W / 1M`, solid / hollow / Heikin-Ashi candles, linear / `Log` / `%` scales and dark/light themes from the top bar; wheel to zoom, drag to pan, drag the Y-axis to stretch, double-click to reset.
+- **Stacked subcharts & drawing tools**: stack up to 3 subcharts (`Vol / MACD / RSI / KDJ / ADX / OBV / CMF / MFI / Squeeze`); use the left toolbar for `Shift+drag` ruler, trendlines, horizontal lines, boxes, Fib retracements, click-anchored AVWAP, fixed-range FRVP and a draggable Long/Short Position Tool bidirectionally synced with the If-Then net R:R calculator.
+- **Bar Replay & Strategy Tester**: step bar-by-bar in Bar Replay or scrub 5 causal historical snapshots; inspect the bottom `1D/1W/1M` technicals matrix and (with `--backtest`) the equity/drawdown curve and clickable trade table.
+
+Complete examples (reports, charts, upgraded dashboards, watchlist workbench and a reference reply generated from real data) are in [examples/](examples/README.md).
 
 Tips:
 
-- Say "with backtest" to get a backtest.
+- Say "with backtest" to get a backtest and Strategy Tester equity curve.
 - To get a suggested share count, give your account size and per-trade risk fraction.
 - Fundamentals, news and earnings are out of scope.
 
@@ -340,6 +358,7 @@ The command prints a JSON summary to the terminal and writes artifacts to `kline
 | `--ipo-no-limit` | Flag a new listing in its first 5 trading days with no price limit |
 | `--color-scheme` | `auto` / `cn_red_up` / `us_green_up`. By default A-shares and Hong Kong use red up / green down, US uses green up / red down |
 | `--benchmark` | Replace the default benchmark |
+| `--compare` | Optional second symbol to overlay a normalized comparison curve (TradingView `+Compare` view) |
 | `--backtest`, `--backtest-step` | Produce a historical plan-replay backtest; set `--backtest-step` above 1 to speed it up |
 | `--input`, `--offline` | Use a local real-data file and stay offline (see 5.2) |
 
@@ -374,6 +393,31 @@ uv run --directory kline-structure-chart python scripts/resolve_symbol.py 茅台
 
 If something is wrong with the environment, run `scripts/doctor.py` (see 3.5); `--offline` skips the data-source connectivity checks.
 
+### 5.4 100+ watchlist batch scanner and conditional alerts
+
+**Batch watchlist scanner** (shares per-market benchmark & VIX caches; accepts a comma list or a line-by-line symbols file):
+
+```bash
+uv run --directory kline-structure-chart python scripts/scan_watchlist.py \
+  --symbols 600519.SH,300308.SZ,00700.HK,NVDA.US \
+  --output-dir artifacts/watchlist --max-workers 4 --delay-ms 150
+```
+
+- For 100+ symbols, put one ticker per line in a text file (`#` comments supported) and pass `--symbols-file /path/to/watchlist.txt`.
+- Writes `watchlist_screener.json`, `watchlist_screener.md` (ranked table) and `watchlist_workbench.html` (offline screener + 2×2 comparison grid). Add `--render-charts` to also emit full per-symbol dashboards and PNGs.
+
+**Conditional alerts export & check** (evaluates closed real bars only, automatically stripping unclosed intraday bars):
+
+```bash
+# Export breakout/breakdown/stop/TP1/TP2/+0.90R breakeven/major-zone rules from a result or watchlist JSON
+uv run --directory kline-structure-chart python scripts/check_alerts.py \
+  --export --result artifacts/cn_stock/600519.SH_result.json --output artifacts/alerts/alerts.json
+
+# Check triggers against the latest closed real bars
+uv run --directory kline-structure-chart python scripts/check_alerts.py \
+  --check --alerts artifacts/alerts/alerts.json
+```
+
 ---
 
 ## 6. Output files
@@ -381,11 +425,11 @@ If something is wrong with the environment, run `scripts/doctor.py` (see 3.5); `
 | File | Content |
 | --- | --- |
 | `*_report.md` | Chinese analysis report, in order: data notes, risk veto, conclusion, market, future normal volatility range, risk plan, structure and conditional scenarios (including tested price zones), pattern evidence, backtest, file paths, disclaimer. Every number comes from `*_result.json` |
-| `*_result.json` | v6 stable contract (fully validated against `assets/analysis.schema.json`) |
-| `*_chart_data.json` | Bar series, replay snapshots and other rendering data; not a stable interface |
+| `*_result.json` | v6 stable contract (≤ 80 KB, fully validated against `assets/analysis.schema.json`) |
+| `*_chart_data.json` | Bar series (`1D/1W/1M` extended indicators, corporate `D/S` events, optional compare overlay, backtest equity curve, replay snapshots and other rendering data); not a stable interface |
 | `*_preview.png` | 1920×1160 structure chart; carries a red warning banner and watermark when data has problems |
-| `*_dashboard.html` | Offline interactive dashboard: 9 layer toggles (including tested price zones, switchable between major and minor scale), hover values, relative-strength view, history replay slider, PNG export |
-| `*_backtest.json` | Historical plan-replay backtest and no-lookahead audit (with `--backtest`) |
+| `*_dashboard.html` | TradingView-style zero-CDN offline interactive terminal (~118 KB gzip, ready for Cloudflare Worker): `1D/1W/1M` timeframes, solid/hollow/Heikin-Ashi candles, linear/Log/% scales, wheel zoom & drag pan, up to 3 stacked subcharts (`Vol/MACD/RSI/KDJ/ADX/OBV/CMF/MFI/Squeeze`), right-side VPVR volume profile, full structure & advanced SMC overlays, left drawing toolbar & draggable Long/Short Position Tool, step-by-step Bar Replay, bottom MTF technicals matrix and Strategy Tester equity curve |
+| `*_backtest.json` | Historical plan-replay backtest (including `all_trades` and `equity_curve`) and no-lookahead audit (with `--backtest`) |
 
 The CLI's standard output is a JSON envelope; on failure the exit code tells the error type:
 

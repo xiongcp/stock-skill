@@ -511,11 +511,48 @@ def _fetch_vix(as_of: str | None, allow_network: bool, now: datetime | None = No
         return None, f"UNAVAILABLE({type(exc).__name__})"
 
 
+def load_compare_series(
+    compare_symbol: str,
+    target_bars: list[dict[str, Any]],
+    market: str | None = None,
+    as_of: str | None = None,
+    allow_network: bool = True,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """加载可选的对比叠加标的（TradingView +Compare 视图，纯真实行情，按交易日与主标的对齐归一化）。"""
+    c_inst = resolve_instrument(compare_symbol, market=market)
+    c_bars, c_src, _errs, _ph = _load_single_series(
+        c_inst,
+        datalen=HISTORICAL_FETCH_BARS if as_of else FETCH_BARS,
+        as_of=as_of,
+        allow_network=allow_network,
+    )
+    c_bars, _ = split_incomplete_last_bar(c_bars, c_inst["market"], now)
+    c_map = {str(b["day"]): float(b["close"]) for b in c_bars if float(b["close"]) > 0}
+    aligned: list[dict[str, Any]] = []
+    base_c: float | None = None
+    for tb in target_bars:
+        d = str(tb["day"])
+        if d in c_map:
+            val = c_map[d]
+            if base_c is None:
+                base_c = val
+            aligned.append({"day": d, "close": round(val, 4), "norm": round(val / base_c * 100.0, 2)})
+    return {
+        "symbol": c_inst["symbol"],
+        "name": c_inst["name"],
+        "market": c_inst["market"],
+        "source": c_src,
+        "series": aligned,
+    }
+
+
 def load_bundle(
     request: AnalysisRequest,
     input_path: Path | None = None,
     allow_network: bool = True,
     now: datetime | None = None,
+    benchmark_cache: dict[str, Any] | None = None,
 ) -> MarketDataBundle:
     """统一多市场取数入口：先加载或获取标的与对应市场基准指数（先大盘、后个股），执行点位时间对齐与复权处理。"""
     if input_path is not None:
@@ -710,14 +747,21 @@ def load_bundle(
     benchmark_payload: dict[str, Any] | None = None
     bench_latest_day: str | None = None
     if bench_symbol.upper() != inst["symbol"].upper():
-        bench_inst = resolve_instrument(bench_symbol, market=market, asset_type="index" if market != "US" else "etf")
-        bench_bars_full, bench_src, bench_errors, bench_placeholders = _load_single_series(
-            bench_inst,
-            datalen=datalen,
-            as_of=as_of,
-            allow_network=allow_network,
-        )
-        bench_bars_full, _ = split_incomplete_last_bar(bench_bars_full, market, now)
+        cache_key = (market, bench_symbol.upper(), str(as_of or ""), int(datalen))
+        cached_b = benchmark_cache.get(cache_key) if benchmark_cache is not None else None
+        if cached_b is not None:
+            bench_inst, bench_bars_full, bench_src, bench_errors, bench_placeholders = cached_b
+        else:
+            bench_inst = resolve_instrument(bench_symbol, market=market, asset_type="index" if market != "US" else "etf")
+            bench_bars_full, bench_src, bench_errors, bench_placeholders = _load_single_series(
+                bench_inst,
+                datalen=datalen,
+                as_of=as_of,
+                allow_network=allow_network,
+            )
+            bench_bars_full, _ = split_incomplete_last_bar(bench_bars_full, market, now)
+            if benchmark_cache is not None:
+                benchmark_cache[cache_key] = (bench_inst, bench_bars_full, bench_src, bench_errors, bench_placeholders)
         if bench_bars_full:
             bench_latest_day = bench_bars_full[-1]["day"]
         bench_bars = [b for b in bench_bars_full if b["day"] <= target_bars[-1]["day"]]
@@ -726,7 +770,7 @@ def load_bundle(
                 "instrument": bench_inst,
                 "bars": bench_bars,
                 "source": bench_src,
-                "errors": bench_errors,
+                "errors": list(bench_errors),
                 "placeholder_bars_removed": [d for d in bench_placeholders if d <= target_bars[-1]["day"]],
             }
 
@@ -744,7 +788,24 @@ def load_bundle(
 
     vix_value, vix_source = (None, "NOT_APPLICABLE")
     if market == "US":
-        vix_value, vix_source = _fetch_vix(target_bars[-1]["day"], allow_network, now=now)
+        vix_cache_key = ("__VIX__", str(target_bars[-1]["day"]))
+        if benchmark_cache is not None and vix_cache_key in benchmark_cache:
+            vix_value, vix_source = benchmark_cache[vix_cache_key]
+        else:
+            vix_value, vix_source = _fetch_vix(target_bars[-1]["day"], allow_network, now=now)
+            if benchmark_cache is not None:
+                benchmark_cache[vix_cache_key] = (vix_value, vix_source)
+
+    corp_events: list[dict[str, Any]] = []
+    last_bar_day = str(target_bars[-1]["day"])
+    for act in actions:
+        ex_d = str(act.get("ex_date") or "")
+        if not ex_d or ex_d > last_bar_day:
+            continue
+        if float(act.get("split_ratio") or 1.0) != 1.0:
+            corp_events.append({"day": ex_d, "kind": "SPLIT", "label": f"S ×{float(act['split_ratio']):.2f}"})
+        if float(act.get("dividend_factor") or 1.0) != 1.0:
+            corp_events.append({"day": ex_d, "kind": "DIVIDEND", "label": "D 除息"})
 
     return {
         "schema_version": "6.0.0",
@@ -768,6 +829,7 @@ def load_bundle(
             "as_of": target_bars[-1]["day"],
             "adjustment": adjustment_status["applied"],
             "adjustment_status": adjustment_status,
+            "corporate_events": corp_events,
             "errors": target_errors,
             "intraday_excluded_day": intraday["day"] if intraday else None,
             "intraday_ex_date_aligned": intraday_ex_day,

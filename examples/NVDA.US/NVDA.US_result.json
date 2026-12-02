@@ -2,7 +2,7 @@
   "schema_version": "6.0.0",
   "meta": {
     "symbol": "NVDA.US",
-    "name": "英伟达 (NVDA)",
+    "name": "英伟达",
     "market": "US",
     "asset_type": "equity",
     "is_st": false,
@@ -21,12 +21,11 @@
       "symbol": "NVDA.US",
       "market": "US",
       "asset_type": "equity",
-      "display_bars": 120,
-      "structure_bars": 120,
       "horizon_bars": 15,
       "max_risk_pct": 0.01,
       "color_scheme": "auto",
-      "as_of": "2026-10-15"
+      "as_of": "2026-10-15",
+      "adjustment": "total_return"
     }
   },
   "quality": {
@@ -171,6 +170,9 @@
     "regime_score": 65.9,
     "relative_strength_vs_index": 0.9786,
     "benchmark_missing": false,
+    "benchmark_as_of": "2026-10-15",
+    "relative_strength_as_of": "2026-10-15",
+    "benchmark_lag_sessions": 0,
     "source": "YAHOO_DAILY(SPY)",
     "bench_ret1": 0.002846,
     "bench_ret5": -0.002765,
@@ -1530,6 +1532,14 @@
         "formula_verified": "Bar[-2]Bear(3.76>=0.6*ATR) AND StarBody(0.89<=0.35*Body[-2]) AND Close(230.86) >= Mid[-2](229.09)"
       }
     ],
+    "extended_patterns": [
+      {
+        "pattern": "NR7_COMPRESSION",
+        "name_cn": "NR7 七日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-07"
+      }
+    ],
     "smc": {
       "fvgs": [
         {
@@ -1546,7 +1556,30 @@
       ],
       "order_blocks": [],
       "structure_breaks": [],
-      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。"
+      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。",
+      "choch": [
+        {
+          "type": "BULLISH_CHOCH",
+          "day": "2026-10-05",
+          "broken_level": 234.5,
+          "pivot_day": "2026-09-04"
+        }
+      ],
+      "liquidity_pools": [],
+      "premium_discount": {
+        "equilibrium": 226.15,
+        "position_pct": 24.1,
+        "current_zone": "DISCOUNT",
+        "bull_ote_zone": [
+          216.3,
+          222.09
+        ],
+        "bear_ote_zone": [
+          230.21,
+          236.0
+        ]
+      },
+      "pivot_sequence": "HL→HH→HL→HH→LL→HH"
     },
     "volume_profile": {
       "poc_price": 210.88,
@@ -2035,6 +2068,47 @@
       "vwap20_deviation_atr": -1.8859,
       "vpa_pullback_dryup": false,
       "vpa_upthrust_distribution": false
+    },
+    "tv_indicators": {
+      "obv": 3468079800.0,
+      "mfi14": 54.21,
+      "cmf20": -0.1077,
+      "kdj_k": 19.73,
+      "kdj_d": 31.42,
+      "kdj_j": -3.64,
+      "cci20": -183.06,
+      "willr14": -85.65,
+      "kc_upper": 235.77,
+      "kc_lower": 217.74,
+      "ttm_squeeze_on": false,
+      "ttm_squeeze_state": "OFF",
+      "ttm_squeeze_momentum": 0.375,
+      "ichimoku_cloud_position": "IN_CLOUD",
+      "avwap_ytd": 200.57,
+      "avwap_swing_high": 228.58,
+      "avwap_swing_low": 226.22,
+      "pivot_weekly_p": 233.92,
+      "pivot_monthly_p": 223.94
+    },
+    "mtf_technicals": {
+      "1D": {
+        "label_cn": "偏空条件占优",
+        "bull": 2,
+        "neutral": 4,
+        "bear": 12
+      },
+      "1W": {
+        "label_cn": "偏多条件占优",
+        "bull": 15,
+        "neutral": 0,
+        "bear": 1
+      },
+      "1M": {
+        "label_cn": "偏多条件占优",
+        "bull": 10,
+        "neutral": 1,
+        "bear": 0
+      }
     }
   },
   "scenarios": {
@@ -2262,7 +2336,8 @@
       "warnings": [
         "大盘环境评分偏强（65.9 ≥ 65），逆势做空风险高"
       ]
-    }
+    },
+    "next_session_limits": null
   },
   "volatility_range": {
     "method": "PER_HORIZON_SPLIT_CONFORMAL_MARTINGALE_V6",
@@ -2628,7 +2703,7 @@
   "reproducibility": {
     "engine_version": "6.0.0",
     "bars_hash": "885cca78371a7ff8",
-    "report_hash": "d98c804318fd9d77"
+    "report_hash": "fa212ffb0285f429"
   },
   "quotable_prices": {
     "price_decimals": 2,
@@ -2712,6 +2787,7 @@
       199.17,
       199.32,
       199.46,
+      200.57,
       200.59,
       200.79,
       200.93,
@@ -2798,6 +2874,7 @@
       217.35,
       217.47,
       217.58,
+      217.74,
       217.9,
       218.03,
       218.2,
@@ -2867,6 +2944,7 @@
       226.13,
       226.15,
       226.18,
+      226.22,
       226.32,
       226.39,
       226.41,
@@ -2947,6 +3025,7 @@
       235.09,
       235.14,
       235.15,
+      235.77,
       235.8,
       235.87,
       235.99,

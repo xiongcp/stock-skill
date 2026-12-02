@@ -1,6 +1,6 @@
 ---
 name: kline-structure-chart
-description: "Deterministic multi-market (A-share CN / Hong Kong HK / US) candlestick (K-line) technical analysis from real OHLCV data: indicators, swing and candlestick patterns, SMC zones, volume profile, triple-barrier risk levels, a direction-free 15-bar normal volatility range and a plan-replay backtest, rendered as JSON + PNG + offline HTML. Use when the user asks to analyze an index, stock or ETF chart, e.g. 上证指数/沪深300/茅台/600519.SH/小米/00700.HK/恒生指数/NVDA/SPY; 分析K线、走势、技术形态、支撑压力、买卖点、回测或未来区间. Not for fundamentals, news, earnings, real-time order placement, or personalized investment advice."
+description: "Deterministic multi-market (CN / HK / US) TradingView-grade candlestick (K-line) technical analysis from real OHLCV data: full indicators (MA/MACD/RSI/KDJ/OBV/MFI/CMF/CCI/WillR/Keltner/TTM Squeeze/Ichimoku/AVWAP/Pivots), 1D/1W/1M technicals matrix, swing/candlestick/divergence/compression patterns, SMC (FVG/OB/BOS/CHoCH/EQH-EQL/Premium-Discount), volume profile, triple-barrier risk plan, 15-bar normal volatility range, no-lookahead backtest, 100+ watchlist screener & conditional alerts, rendered as JSON + PNG + zero-CDN offline HTML. Use when the user asks to analyze an index/stock/ETF chart, compare two symbols, screen a watchlist, or check price alerts (e.g. 上证指数/茅台/600519.SH/腾讯/00700.HK/NVDA/SPY; 分析K线、走势、指标、SMC、多周期、支撑压力、买卖点、对比、批量扫描股票池、价位告警、回测或未来区间). Not for fundamentals, news, earnings, real-time order placement, or personalized investment advice."
 license: Apache-2.0
 compatibility: "Requires Python 3.12+ with Pillow (uv recommended but optional: without uv, create .venv from requirements.txt and run .venv/bin/python), plus network access to Sina / Yahoo / Tencent market-data endpoints. Without live data the scripts exit with [DATA_UNAVAILABLE] instead of fabricating prices."
 metadata:
@@ -78,6 +78,9 @@ uv run python scripts/resolve_symbol.py 腾讯 --market HK   # 可用 --market /
 | 港股 ETF | 可选 `--asset-type etf` | 常见港交所 ETF/ETP 代码段（02800~02849、03000~03199 等）已自动识别为 ETF 免印花税 |
 | 看不复权的原始价 | `--adjustment raw` | 默认个股/ETF 前复权含分红，指数不复权 |
 | 换一个对比基准 | `--benchmark <代码>` | 默认 A 股沪深300、港股恒生指数、美股 SPY |
+| 与另一只股票/ETF 叠加对比 | `--compare <代码>` | 在看板中叠加归一化对比曲线（`+Compare` 视图） |
+| 批量扫描自选股 / 100+ 股票池 | `scripts/scan_watchlist.py --symbols ...` 或 `--symbols-file` | 共享大盘基准缓存，生成 Screener 表与 2×2 四宫格离线工作台 HTML |
+| 导出/巡检关键价位条件告警 | `scripts/check_alerts.py --export` / `--check` | 导出突破/跌破/止损/TP1/保本等条件清单并按已收盘真实行情核验 |
 | 用户提供了本地真实行情文件 | `--input <文件> --offline` | 本地文件无大盘数据，质量为 `PARTIAL` |
 | 上市前 5 日的新股 | `--ipo-no-limit` | 不设涨跌幅 |
 | 同时看几个标的（如上证和创业板） | 每个标的单独运行 | 每个标的单独成段，点位不得混用 |
@@ -88,8 +91,37 @@ uv run python scripts/resolve_symbol.py 腾讯 --market HK   # 可用 --market /
 uv run python scripts/analyze_and_forecast.py --market CN --symbol 000001.SH --asset-type index --output-dir artifacts/cn_index --backtest
 uv run python scripts/analyze_and_forecast.py --market CN --symbol 600519.SH --asset-type equity --account-equity 500000 --output-dir artifacts/cn_stock --backtest
 uv run python scripts/analyze_and_forecast.py --market HK --symbol 00700.HK --asset-type equity --output-dir artifacts/hk_stock --backtest
-uv run python scripts/analyze_and_forecast.py --market US --symbol NVDA.US --asset-type equity --output-dir artifacts/us_stock --backtest
+uv run python scripts/analyze_and_forecast.py --market US --symbol NVDA.US --asset-type equity --compare AMD.US --output-dir artifacts/us_stock --backtest
 ```
+
+### 进阶场景：股票池批量扫描与价位告警（直接在 Agent 对话中触发）
+
+当用户提出"扫一下我的自选股/这批 100 只股票，按规则分排序并筛选 TTM Squeeze / 强于大盘"或"帮我导出关键价位告警并核验今天有没有触发"时，按以下两类脚本执行：
+
+1. **批量扫描股票池（支持 100+ 标的，同市场共享大盘基准与 VIX 缓存，防限流并发）**：
+   ```bash
+   # 少量标的直接传 --symbols；100+ 股票池写入文本文件（每行一个代码，支持 # 注释）传 --symbols-file
+   uv run python scripts/scan_watchlist.py \
+     --symbols 600519.SH,300308.SZ,00700.HK,NVDA.US \
+     --output-dir artifacts/watchlist --max-workers 4 --delay-ms 150
+   # 如需同时生成每只标的的完整单股 dashboard.html 与 PNG，加 --render-charts
+   ```
+   - 产物：`watchlist_screener.json`、`watchlist_screener.md`（按规则分与是否风控否决排序）和 `watchlist_workbench.html`（零 CDN 单文件离线工作台，含实时条件筛选、列排序、火花线与 2×2 四宫格归一化对比）。
+   - 单只标的取数失败或历史不足会记入 `errors`，不中断整批扫描；回答时如实列出失败标的与原因，不补数。
+   - **合规要求**：汇总筛选结果时只能转述 `watchlist_screener.md` / `watchlist_screener.json` 中的客观数值，标注风控否决项与免责声明，不得把规则分或 TTM Squeeze 状态说成上涨概率。
+
+2. **TradingView 风格条件告警导出与已收盘巡检**：
+   ```bash
+   # 1) 从单股 result.json 或批量 watchlist_screener.json 导出突破/跌破/止损/TP1/TP2/+0.90R保本/主级别价区失效告警清单
+   uv run python scripts/check_alerts.py --export \
+     --result artifacts/cn_stock/600519.SH_result.json \
+     --output artifacts/alerts/alerts.json
+   # 或从股票池批量导出：把 --result 换成 --watchlist artifacts/watchlist/watchlist_screener.json
+
+   # 2) 按最新已收盘真实行情巡检触发状态（自动剥离盘中未收盘 K 线）
+   uv run python scripts/check_alerts.py --check --alerts artifacts/alerts/alerts.json
+   ```
+   - 输出 JSON 中的 `triggered` 为已收盘触发项、`pending` 为未触发项、`errors` 为取数失败项；回复时按 `symbol`、`label_cn`、`observed_value` 与 `latest_bar_day` 如实转述，不得宣称盘中未收盘价格已确认触发。
 
 - 证券简称、A 股 ST/\*ST 标识与港股每手股数自动取自腾讯行情快照；取不到时报告 `quality.notes` 会写明，可用 `--name` / `--st` 手动指定。`--color-scheme` 切换涨跌配色。
 - 生产与测试一律禁止合成数据：不传 `--input` 本地真实行情文件时，断网或数据源异常会直接以 `[DATA_UNAVAILABLE]` 退出。
@@ -98,10 +130,10 @@ uv run python scripts/analyze_and_forecast.py --market US --symbol NVDA.US --ass
 产物（文件名以标的代码开头）：
 - `*_report.md`：按下文"回复契约"组织好的中文分析报告，数字全部取自 `*_result.json`，**回答用户时以它为骨架**。
 - `*_result.json`：v6 稳定契约（`schema_version = 6.0.0`），已通过 `assets/analysis.schema.json` 全量校验。字段含义与稳定性规则见 `references/output-fields.md`。
-- `*_chart_data.json`：K 线序列、回放快照等渲染数据，只供本技能的图表使用，**不是稳定接口，回答时不要引用**。
+- `*_chart_data.json`：K 线序列（含 `1D/1W/1M` 完整指标序列、除权除息 `D/S` 事件、可选对比曲线、回测交易与资金曲线、回放快照等渲染数据），只供本技能的图表使用，**不是稳定接口，回答时不要引用**。
 - `*_preview.png`：结构推演图，配色随市场（A股/港股红涨绿跌，美股绿涨红跌）。
-- `*_dashboard.html`：离线交互看板。
-- `*_backtest.json`（传 `--backtest` 时生成）：线上计划逐日回放的成交统计，以及区间样本外覆盖率。
+- `*_dashboard.html`：TradingView 风格零外部依赖离线交互终端（约 118 KB gzip，远低于 Cloudflare Worker 1 MB 上限；双击即开，支持 `1D/1W/1M` 切换、实体/空心/Heikin-Ashi K 线、线性/Log/% 坐标、滚轮缩放与拖拽、最多 3 个可叠加副图、右侧 VPVR 成交分布、左侧画线与多空仓位测算器、`Bar Replay` 逐根回放、底部多周期条件矩阵与 Strategy Tester 资金曲线）。
+- `*_backtest.json`（传 `--backtest` 时生成）：线上计划逐日回放的成交统计、逐笔交易明细、资金/回撤曲线以及区间样本外覆盖率。
 
 命令行的标准输出是一个 JSON 信封，失败时退出码区分错误类型：
 
@@ -163,6 +195,10 @@ stderr 同时打印 `[CODE] message`。本节列出的命令行参数都是稳�
    - 浪型先说主计数，再说 `structure.wave_counts` 里的备选数法及各自的否定条件；备选数法不代表可能性大小。形态为"形态不明确"时不套用教科书形态。
    - 形态只引用 `structure.patterns` 里的 `name_cn` 和 `formula_verified`。
    - 多次测试价区（`structure.tested_zones`，实验字段，报告第 5 节末尾）：先说主级别，再说次级别；未确认触点必须说"未确认"；失效价引用 `break_price`；测试次数只是描述，不得说成支撑更强、更可靠或更容易破（`lint_response.py` 拦截这类说法）。
+   - 扩展看盘指标与高级 SMC（均为只读描述类实验字段，不改变规则分、否决与计划价位；用户追问具体指标、多周期状态或 SMC 时从 `*_result.json` 原样转述）：
+     - `indicators.tv_indicators`（KDJ / OBV / MFI / CMF / CCI / Will%R / Keltner / TTM Squeeze / 一目均衡云位置 / 自动锚定 AVWAP / 周月枢轴点 P）：按数值客观描述，如 TTM Squeeze 只说"波动压缩中 / 释放中"，不预测突破方向；
+     - `indicators.mtf_technicals`（`1D/1W/1M` 客观技术条件计数）：转述各周期 `label_cn` 与偏多/中性/偏空条件条数，**严禁称为胜率、概率或"强烈买入/卖出建议"**；
+     - `structure.smc` 扩展项（`choch`、`liquidity_pools`、`premium_discount`、`pivot_sequence`）与 `structure.extended_patterns`（MACD/OBV/隐藏 RSI 背离、Inside Bar/NR4/NR7 压缩）：均为算法价格结构描述，不得说成机构真实挂单或必然反转。
 6. **回测**（有 `*_backtest.json` 时）：成交笔数、胜率（带 95% 区间）、累计收益与同期买入持有对比；有 `sample_size_warning` 时原文转述。规则分 IC 的结论（`rule_score_ic.verdict`）原文转述，`informative = false` 时说明规则分在该标的上只作描述。
    有 `backtest.market_attribution` 且 `available = true` 时，转述报告第 7 节"大盘贡献拆解"一行（单笔平均净收益、同期基准平均收益、相对基准的超额及区间、两组的笔数与平均净收益），并说明这是相对同期基准、不是相对随机选股；不得把"持有期大盘上涨"一组的平均收益说成大盘好时的预期收益。`available = false` 时转述 `reason_cn`。
 7. **文件**：给出 `result.json` 与 `dashboard.html` 的路径（取自 `files`）；客户端能显示图片时再内嵌 `preview.png`，否则只给路径。

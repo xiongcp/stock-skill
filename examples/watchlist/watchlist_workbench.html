@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Watchlist 多标的看盘与筛选工作台 (8 只标的)</title>
+<style>
+:root { --bg:#0b0f17; --panel:#111827; --card:#161f30; --border:#263248; --text:#eef2f8; --muted:#94a3b8; --accent:#38bdf8; --up:#f24444; --dn:#10bc84; --warn:#facc15; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; padding:14px; max-width:1760px; margin:0 auto; font-size:13px; }
+.top { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:8px; padding:12px 16px; margin-bottom:12px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; }
+.filters { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.filters input, .filters select { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:5px 9px; font-size:12px; }
+.filters label { display:inline-flex; align-items:center; gap:5px; font-size:12px; cursor:pointer; }
+.layout { display:grid; grid-template-columns:minmax(0, 1.85fr) minmax(340px, 1fr); gap:12px; align-items:start; }
+@media(max-width:1180px){ .layout { grid-template-columns:1fr; } }
+.panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:10px; overflow:hidden; }
+.tbl-wrap { max-height:680px; overflow:auto; }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+th, td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+th { background:var(--card); position:sticky; top:0; cursor:pointer; color:var(--muted); user-select:none; z-index:5; }
+th:hover { color:var(--accent); }
+tbody tr:hover { background:rgba(56,189,248,0.10); }
+.pill { display:inline-block; padding:2px 6px; border-radius:999px; font-size:11px; font-weight:600; }
+.pill-veto { background:rgba(242,68,68,0.18); color:#f87171; border:1px solid rgba(242,68,68,0.4); }
+.pill-ok { background:rgba(16,188,132,0.18); color:#34d399; border:1px solid rgba(16,188,132,0.4); }
+.pill-sqz { background:rgba(250,204,21,0.18); color:#facc15; border:1px solid rgba(250,204,21,0.4); }
+.quad-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.quad-card { background:var(--card); border:1px solid var(--border); border-radius:6px; padding:8px; }
+canvas.mini { width:100%; height:130px; display:block; background:#0e1420; border-radius:4px; margin-top:5px; }
+a { color:var(--accent); text-decoration:none; }
+a:hover { text-decoration:underline; }
+.muted { color:var(--muted); font-size:11px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div>
+    <h1 style="font-size:18px;">TradingView 风格 Watchlist 批量扫描与多图对比工作台</h1>
+    <div class="muted" id="metaLine"></div>
+  </div>
+  <div class="muted">纯规则化结构扫描，不输出上涨概率，仅供研究参考，不构成投资建议</div>
+</div>
+
+<div class="filters">
+  <input id="qInput" type="search" placeholder="搜索代码或名称…" />
+  <select id="marketSel"><option value="ALL">全部市场</option><option value="CN">A股 CN</option><option value="HK">港股 HK</option><option value="US">美股 US</option></select>
+  <select id="regimeSel"><option value="ALL">全部市场状态</option><option value="TRENDING_BULL">多头趋势</option><option value="SQUEEZE_CONSOLIDATION">Squeeze 压缩</option><option value="MEAN_REVERTING_RANGE">区间震荡</option><option value="TRENDING_BEAR">空头趋势</option><option value="HIGH_VOLATILITY_CHAOS">高波失序</option></select>
+  <select id="sqzSel"><option value="ALL">TTM Squeeze 全部</option><option value="SQUEEZE_ON">挤压中(ON)</option><option value="FIRED_UP">向上释放</option><option value="FIRED_DOWN">向下释放</option></select>
+  <label><input type="checkbox" id="noVetoCb" /> 仅看未触发风控否决</label>
+  <span class="muted" id="countSpan" style="margin-left:auto;"></span>
+</div>
+
+<div class="layout">
+  <div class="panel">
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>对比</th>
+            <th data-sort="symbol">代码/名称</th>
+            <th data-sort="close">收盘</th>
+            <th data-sort="rule_score">规则分 ▾</th>
+            <th data-sort="rs_vs_index">相对强弱 RS</th>
+            <th>风控/动作</th>
+            <th>状态 / Squeeze</th>
+            <th data-sort="rsi14">RSI14</th>
+            <th>多周期(1D/1W)</th>
+            <th>突破 / 止损 / TP1</th>
+            <th>60日走势</th>
+          </tr>
+        </thead>
+        <tbody id="rowsBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:14px;color:var(--accent);margin-bottom:4px;">2×2 四宫格同屏对比（最多勾选 4 只）</h2>
+    <div class="muted" id="quadHint">在左侧列表勾选最多 4 只标的，即可同屏对比近期走势与关键触发/止损价位。</div>
+    <div class="quad-grid" id="quadGrid"></div>
+    <div id="errBox" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<script id="wl-data" type="application/json">{"schema_version":"6.0.0","generated_at":"2026-12-02T08:16:41Z","elapsed_seconds":3.14,"requested_count":8,"succeeded_count":8,"failed_count":0,"items":[{"symbol":"SPY.US","name":"标普500 ETF (SPY)","market":"US","asset_type":"etf","as_of":"2026-10-15","close":771.79,"price_decimals":2,"quality_status":"OK","rule_score":73.3,"rating_cn":"多周期多头共振","action":"NEUTRAL_HOLD_WAIT","action_cn":"观望等待突破信号","risk_veto":false,"veto_codes":[],"regime":"SQUEEZE_CONSOLIDATION","regime_label_cn":"窄幅波动率压缩(Squeeze蓄势)","rs_vs_index":1.0,"rsi14":52.26,"rvol20":1.03,"kdj_j":32.63,"cmf20":0.099,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"ABOVE_CLOUD","mtf_1d_label":"偏多条件占优","mtf_1w_label":"偏多条件占优","active_scenarios":["区间震荡"],"choch":[],"breakout_price":795.81,"breakdown_price":760.09,"stop_loss":762.6,"tp1":793.59,"rr_ratio":2.15,"sparkline":[736.35,737.1,737.26,739.02,727.65,739.85,745.18,755.79,769.42,767.88,766.66,771.34,771.12,768.65,770.58,775.95,774.42,770.76,765.55,767.15,760.71,763.82,761.58,764.01,764.18,769.19,767.44,765.15,759.89,763.26,771.25,768.28,764.06,760.51,755.95,762.4,759.0,755.51,752.18,760.71,761.69,773.5,773.38,767.81,767.18,771.35,765.61,764.2,762.63,763.99,769.64,774.83,779.09,777.22,773.93,778.57,778.1,778.01,769.6,771.79],"chart_href":null},{"symbol":"00700.HK","name":"腾讯控股","market":"HK","asset_type":"equity","as_of":"2026-10-15","close":417.8,"price_decimals":2,"quality_status":"OK","rule_score":65.7,"rating_cn":"均值回归体制评分偏多（价格回落至均值附近）","action":"NEUTRAL_HOLD_WAIT","action_cn":"观望等待突破信号","risk_veto":true,"veto_codes":["BENCHMARK_WEAK"],"regime":"MEAN_REVERTING_RANGE","regime_label_cn":"宽幅区间震荡","rs_vs_index":0.9901,"rsi14":41.96,"rvol20":1.02,"kdj_j":54.64,"cmf20":-0.167,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"BELOW_CLOUD","mtf_1d_label":"偏空条件占优","mtf_1w_label":"偏空条件占优","active_scenarios":["破位下行"],"choch":["BEARISH_CHOCH"],"breakout_price":447.21,"breakdown_price":411.2,"stop_loss":405.8,"tp1":440.0,"rr_ratio":1.9,"sparkline":[445.2,434.6,443.0,447.2,466.4,471.8,475.2,490.4,487.6,492.2,479.2,478.8,481.4,470.8,461.6,441.0,440.0,446.4,442.4,447.2,451.4,457.0,440.0,442.0,445.4,447.8,455.2,453.0,441.4,438.2,433.0,442.8,438.4,435.4,434.0,425.6,428.4,430.6,438.8,433.4,426.0,419.0,430.0,451.6,441.0,438.4,436.6,439.8,432.0,431.0,421.2,423.0,428.2,420.6,411.4,424.8,425.8,425.2,423.4,417.8],"chart_href":null},{"symbol":"NVDA.US","name":"英伟达 (NVDA)","market":"US","asset_type":"equity","as_of":"2026-10-15","close":217.23,"price_decimals":2,"quality_status":"OK","rule_score":54.2,"rating_cn":"多空分歧/等待确认","action":"DEFENSIVE_AVOID","action_cn":"防守回避/破位警惕","risk_veto":true,"veto_codes":["BELOW_LOWER_RAIL"],"regime":"SQUEEZE_CONSOLIDATION","regime_label_cn":"窄幅波动率压缩(Squeeze蓄势)","rs_vs_index":0.9786,"rsi14":40.2,"rvol20":1.17,"kdj_j":-3.64,"cmf20":-0.1077,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"IN_CLOUD","mtf_1d_label":"偏空条件占优","mtf_1w_label":"偏多条件占优","active_scenarios":["破位下行"],"choch":["BULLISH_CHOCH"],"breakout_price":222.68,"breakdown_price":214.27,"stop_loss":211.26,"tp1":227.67,"rr_ratio":1.54,"sparkline":[208.53,206.61,196.29,196.79,189.8,194.82,200.53,206.41,211.7,218.97,218.75,223.71,217.31,217.26,223.84,225.05,224.91,224.76,219.49,217.32,216.61,214.48,208.25,212.81,209.43,227.73,217.31,220.53,217.2,224.16,228.19,230.1,225.48,223.42,218.36,218.29,210.96,212.17,213.9,219.34,222.27,227.38,228.87,225.51,224.58,225.07,228.86,227.21,228.38,230.86,233.95,238.9,239.24,237.47,230.48,229.28,226.32,228.52,221.3,217.23],"chart_href":null},{"symbol":"600519.SH","name":"贵州茅台","market":"CN","asset_type":"equity","as_of":"2026-10-15","close":1312.97,"price_decimals":2,"quality_status":"OK","rule_score":36.8,"rating_cn":"均值回归体制评分偏空（短期偏离均值过大，防追高）","action":"DEFENSIVE_AVOID","action_cn":"防守回避/破位警惕","risk_veto":true,"veto_codes":["BENCHMARK_WEAK"],"regime":"SQUEEZE_CONSOLIDATION","regime_label_cn":"窄幅波动率压缩(Squeeze蓄势)","rs_vs_index":1.1164,"rsi14":61.87,"rvol20":2.07,"kdj_j":113.09,"cmf20":0.0259,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"ABOVE_CLOUD","mtf_1d_label":"偏多条件占优","mtf_1w_label":"偏空条件占优","active_scenarios":["趋势延续"],"choch":[],"breakout_price":1328.58,"breakdown_price":1300.01,"stop_loss":1289.1,"tp1":1351.22,"rr_ratio":1.32,"sparkline":[1258.99,1253.0,1327.5,1308.0,1305.0,1292.01,1297.41,1289.5,1320.0,1321.0,1361.76,1350.6,1358.98,1328.36,1306.45,1308.55,1309.22,1348.86,1346.5,1343.0,1355.29,1341.99,1293.09,1297.99,1307.88,1291.5,1272.83,1304.66,1304.0,1302.8,1292.3,1297.4,1299.52,1299.56,1297.5,1298.88,1330.0,1316.01,1309.3,1290.88,1285.13,1275.16,1277.96,1272.75,1258.0,1266.98,1257.12,1252.57,1253.8,1251.24,1237.0,1243.88,1235.58,1258.62,1255.79,1263.0,1288.0,1274.89,1286.0,1312.97],"chart_href":null},{"symbol":"02800.HK","name":"02800.HK","market":"HK","asset_type":"etf","as_of":"2026-10-15","close":24.72,"price_decimals":2,"quality_status":"OK","rule_score":27.1,"rating_cn":"多周期空头承压","action":"DEFENSIVE_AVOID","action_cn":"防守回避/破位警惕","risk_veto":true,"veto_codes":["BENCHMARK_WEAK"],"regime":"MEAN_REVERTING_RANGE","regime_label_cn":"宽幅区间震荡","rs_vs_index":1.0019,"rsi14":41.61,"rvol20":0.85,"kdj_j":65.35,"cmf20":0.0688,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"BELOW_CLOUD","mtf_1d_label":"偏空条件占优","mtf_1w_label":"偏空条件占优","active_scenarios":["破位下行"],"choch":[],"breakout_price":25.4,"breakdown_price":24.2,"stop_loss":24.25,"tp1":25.8,"rr_ratio":1.63,"sparkline":[25.68,25.42,25.7,25.8,26.28,26.36,26.4,26.46,26.32,26.4,26.0,26.16,26.42,26.14,25.88,25.88,25.6,25.96,25.96,26.0,26.22,26.5,25.98,26.02,26.14,26.1,26.12,26.08,25.86,25.86,25.76,26.26,26.0,25.88,25.84,25.58,25.42,25.56,25.3,25.34,25.22,25.38,25.66,25.74,25.44,25.38,25.12,25.3,25.14,25.26,24.58,24.64,24.92,24.76,24.42,24.84,24.9,25.02,25.0,24.72],"chart_href":null},{"symbol":"000001.SH","name":"上证指数","market":"CN","asset_type":"index","as_of":"2026-10-15","close":3707.48,"price_decimals":2,"quality_status":"OK","rule_score":19.5,"rating_cn":"多周期空头承压","action":"DEFENSIVE_AVOID","action_cn":"防守回避/破位警惕","risk_veto":true,"veto_codes":["BENCHMARK_WEAK","RR_INSUFFICIENT","BELOW_LOWER_RAIL"],"regime":"TRENDING_BEAR","regime_label_cn":"空头趋势承压","rs_vs_index":1.0298,"rsi14":26.51,"rvol20":1.08,"kdj_j":11.61,"cmf20":-0.0634,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"BELOW_CLOUD","mtf_1d_label":"偏空条件占优","mtf_1w_label":"偏空条件占优","active_scenarios":["破位下行"],"choch":[],"breakout_price":3741.11,"breakdown_price":3675.21,"stop_loss":3649.96,"tp1":3794.68,"rr_ratio":0.99,"sparkline":[3882.41,3764.16,3796.28,3864.37,3867.03,3876.78,3814.2,3858.24,3813.32,3828.47,3804.69,3832.26,3809.66,3822.28,3878.43,3900.35,3940.04,3966.59,3934.09,3946.68,3926.97,3927.18,3982.65,3990.3,3894.42,3903.72,3905.2,3882.01,3889.45,3912.52,3956.57,3952.18,3986.3,3979.89,3941.39,3942.09,3930.12,3932.7,3940.55,3951.51,3934.4,3888.11,3885.33,3864.28,3891.6,3875.6,3911.87,3949.91,3952.13,3936.52,3888.37,3823.62,3830.45,3842.2,3811.9,3813.79,3797.24,3800.86,3767.23,3707.48],"chart_href":null},{"symbol":"000300.SH","name":"沪深300","market":"CN","asset_type":"index","as_of":"2026-10-15","close":4166.01,"price_decimals":2,"quality_status":"OK","rule_score":13.5,"rating_cn":"多周期空头承压","action":"DEFENSIVE_AVOID","action_cn":"防守回避/破位警惕","risk_veto":true,"veto_codes":["BENCHMARK_WEAK","BELOW_LOWER_RAIL"],"regime":"TRENDING_BEAR","regime_label_cn":"空头趋势承压","rs_vs_index":1.0,"rsi14":21.88,"rvol20":1.23,"kdj_j":8.62,"cmf20":-0.0994,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"BELOW_CLOUD","mtf_1d_label":"偏空条件占优","mtf_1w_label":"偏空条件占优","active_scenarios":["破位下行"],"choch":[],"breakout_price":4214.01,"breakdown_price":4115.07,"stop_loss":4081.67,"tp1":4327.51,"rr_ratio":1.69,"sparkline":[4698.43,4529.1,4598.32,4739.23,4717.24,4728.0,4649.19,4702.43,4569.52,4600.26,4549.72,4588.2,4543.18,4600.93,4658.15,4651.31,4694.44,4702.02,4663.79,4690.92,4663.95,4665.88,4741.1,4725.81,4588.7,4592.75,4618.9,4563.13,4552.03,4590.79,4630.28,4609.18,4625.09,4611.44,4547.96,4552.58,4548.05,4575.02,4558.74,4572.6,4548.39,4510.15,4480.08,4450.04,4480.27,4460.16,4507.39,4539.56,4544.59,4517.28,4439.14,4340.76,4345.21,4357.62,4310.28,4317.26,4287.98,4275.68,4217.68,4166.01],"chart_href":null},{"symbol":"399006.SZ","name":"创业板指","market":"CN","asset_type":"index","as_of":"2026-10-15","close":2783.18,"price_decimals":2,"quality_status":"OK","rule_score":12.5,"rating_cn":"多周期空头承压","action":"DEFENSIVE_AVOID","action_cn":"防守回避/破位警惕","risk_veto":true,"veto_codes":["BENCHMARK_WEAK","BELOW_LOWER_RAIL"],"regime":"TRENDING_BEAR","regime_label_cn":"空头趋势承压","rs_vs_index":0.9105,"rsi14":19.91,"rvol20":1.08,"kdj_j":0.17,"cmf20":-0.26,"ttm_squeeze_state":"OFF","ichimoku_cloud_position":"BELOW_CLOUD","mtf_1d_label":"偏空条件占优","mtf_1w_label":"偏空条件占优","active_scenarios":["破位下行"],"choch":[],"breakout_price":2892.27,"breakdown_price":2741.08,"stop_loss":2692.27,"tp1":2979.74,"rr_ratio":1.89,"sparkline":[3692.46,3428.63,3443.1,3685.97,3566.73,3575.52,3480.87,3590.79,3327.03,3378.7,3244.62,3343.96,3302.55,3488.97,3535.14,3515.56,3563.12,3537.21,3549.16,3602.08,3586.04,3626.3,3740.16,3705.56,3473.49,3495.59,3545.58,3431.89,3397.51,3414.88,3473.36,3424.4,3438.68,3393.43,3312.24,3312.54,3286.55,3398.68,3359.72,3354.97,3338.42,3322.04,3285.58,3247.92,3311.47,3298.31,3372.68,3399.59,3399.93,3379.61,3288.95,3139.82,3142.56,3135.28,3036.66,3043.34,2963.82,2958.34,2866.76,2783.18],"chart_href":null}],"errors":[]}</script>
+<script>
+(function() {
+  const DATA = JSON.parse(document.getElementById('wl-data').textContent);
+  const items = DATA.items || [];
+  const errors = DATA.errors || [];
+  let sortKey = 'rule_score', sortAsc = false;
+  const pinned = items.slice(0, 4).map(function(x) { return x.symbol; });
+
+  document.getElementById('metaLine').textContent =
+    '扫描完成: 成功 ' + items.length + ' 只 / 失败 ' + errors.length + ' 只 | 耗时 ' + (DATA.elapsed_seconds || 0) + 's | 生成时间 ' + (DATA.generated_at || '');
+
+  function fmtP(v, d) { return (v === null || v === undefined) ? '--' : Number(v).toFixed(typeof d === 'number' ? d : 2); }
+
+  function drawSpark(canvas, arr, col) {
+    const cx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    cx.clearRect(0, 0, W, H);
+    if (!arr || arr.length < 2) return;
+    const lo = Math.min.apply(null, arr), hi = Math.max.apply(null, arr), span = Math.max(1e-6, hi - lo);
+    cx.strokeStyle = col; cx.lineWidth = 1.6; cx.beginPath();
+    arr.forEach(function(v, i) {
+      const x = (i / (arr.length - 1)) * (W - 4) + 2;
+      const y = H - 3 - ((v - lo) / span) * (H - 6);
+      if (i === 0) cx.moveTo(x, y); else cx.lineTo(x, y);
+    });
+    cx.stroke();
+  }
+
+  function renderQuads() {
+    const grid = document.getElementById('quadGrid');
+    grid.textContent = '';
+    pinned.forEach(function(sym) {
+      const it = items.find(function(x) { return x.symbol === sym; });
+      if (!it) return;
+      const card = document.createElement('div');
+      card.className = 'quad-card';
+      const head = document.createElement('div');
+      head.style.display = 'flex'; head.style.justifyContent = 'space-between';
+      const title = document.createElement('strong');
+      title.textContent = it.name + ' (' + it.symbol + ')';
+      const sc = document.createElement('span');
+      sc.style.color = 'var(--accent)'; sc.textContent = it.rule_score + '分 · RS ' + (it.rs_vs_index ?? '--');
+      head.appendChild(title); head.appendChild(sc);
+      const sub = document.createElement('div');
+      sub.className = 'muted';
+      sub.textContent = '收 ' + fmtP(it.close, it.price_decimals) + ' | 突破 ' + fmtP(it.breakout_price, it.price_decimals) + ' | 止损 ' + fmtP(it.stop_loss, it.price_decimals) + ' | TP1 ' + fmtP(it.tp1, it.price_decimals);
+      const cv = document.createElement('canvas');
+      cv.className = 'mini'; cv.width = 280; cv.height = 130;
+      card.appendChild(head); card.appendChild(sub); card.appendChild(cv);
+      grid.appendChild(card);
+      const arr = it.sparkline || [];
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#0e1420'; cx.fillRect(0, 0, cv.width, cv.height);
+      if (arr.length >= 2) {
+        const vals = arr.slice();
+        [it.breakout_price, it.stop_loss, it.tp1].forEach(function(v) { if (typeof v === 'number') vals.push(v); });
+        const lo = Math.min.apply(null, vals) * 0.99, hi = Math.max.apply(null, vals) * 1.01, sp = Math.max(1e-6, hi - lo);
+        const yOf = function(v) { return 122 - ((v - lo) / sp) * 112; };
+        [[it.breakout_price, '#facc15'], [it.stop_loss, '#f24444'], [it.tp1, '#10bc84']].forEach(function(lv) {
+          if (typeof lv[0] !== 'number') return;
+          cx.strokeStyle = lv[1]; cx.setLineDash([4, 4]); cx.beginPath(); cx.moveTo(4, yOf(lv[0])); cx.lineTo(276, yOf(lv[0])); cx.stroke(); cx.setLineDash([]);
+        });
+        cx.strokeStyle = '#38bdf8'; cx.lineWidth = 1.8; cx.beginPath();
+        arr.forEach(function(v, i) { const x = 4 + (i / (arr.length - 1)) * 272, y = yOf(v); if (i === 0) cx.moveTo(x, y); else cx.lineTo(x, y); });
+        cx.stroke();
+      }
+    });
+  }
+
+  function renderTable() {
+    const q = (document.getElementById('qInput').value || '').trim().toLowerCase();
+    const mk = document.getElementById('marketSel').value;
+    const rg = document.getElementById('regimeSel').value;
+    const sq = document.getElementById('sqzSel').value;
+    const noVeto = document.getElementById('noVetoCb').checked;
+    const filtered = items.filter(function(it) {
+      if (q && (it.symbol + ' ' + it.name).toLowerCase().indexOf(q) < 0) return false;
+      if (mk !== 'ALL' && it.market !== mk) return false;
+      if (rg !== 'ALL' && it.regime !== rg) return false;
+      if (sq !== 'ALL' && it.ttm_squeeze_state !== sq) return false;
+      if (noVeto && it.risk_veto) return false;
+      return true;
+    });
+    filtered.sort(function(a, b) {
+      const va = a[sortKey], vb = b[sortKey];
+      if (typeof va === 'number' && typeof vb === 'number') return sortAsc ? va - vb : vb - va;
+      return sortAsc ? String(va || '').localeCompare(String(vb || '')) : String(vb || '').localeCompare(String(va || ''));
+    });
+    document.getElementById('countSpan').textContent = '显示 ' + filtered.length + ' / ' + items.length + ' 只';
+    const tbody = document.getElementById('rowsBody');
+    tbody.textContent = '';
+    filtered.forEach(function(it) {
+      const tr = document.createElement('tr');
+      // Compare checkbox
+      const tdCb = document.createElement('td');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = pinned.indexOf(it.symbol) >= 0;
+      cb.addEventListener('change', function() {
+        const i = pinned.indexOf(it.symbol);
+        if (cb.checked && i < 0) { if (pinned.length >= 4) pinned.shift(); pinned.push(it.symbol); }
+        else if (!cb.checked && i >= 0) { pinned.splice(i, 1); }
+        renderQuads(); renderTable();
+      });
+      tdCb.appendChild(cb); tr.appendChild(tdCb);
+      // Symbol & Name
+      const tdSym = document.createElement('td');
+      if (it.chart_href) {
+        const a = document.createElement('a'); a.href = it.chart_href; a.target = '_blank'; a.textContent = it.symbol + ' ' + it.name;
+        tdSym.appendChild(a);
+      } else { tdSym.textContent = it.symbol + ' ' + it.name; }
+      tr.appendChild(tdSym);
+      // Close, Rule Score, RS
+      [fmtP(it.close, it.price_decimals), it.rule_score, it.rs_vs_index ?? '--'].forEach(function(val) {
+        const td = document.createElement('td'); td.textContent = String(val); tr.appendChild(td);
+      });
+      // Risk / Action
+      const tdRisk = document.createElement('td');
+      const sp = document.createElement('span');
+      sp.className = 'pill ' + (it.risk_veto ? 'pill-veto' : 'pill-ok');
+      sp.textContent = it.risk_veto ? ('否决(' + (it.veto_codes || []).slice(0, 1).join(',') + ')') : (it.action_cn || it.action);
+      tdRisk.appendChild(sp); tr.appendChild(tdRisk);
+      // Regime / Squeeze
+      const tdReg = document.createElement('td');
+      tdReg.textContent = (it.regime_label_cn || '--') + ' ';
+      if (it.ttm_squeeze_state && it.ttm_squeeze_state !== 'OFF') {
+        const sqp = document.createElement('span'); sqp.className = 'pill pill-sqz'; sqp.textContent = it.ttm_squeeze_state;
+        tdReg.appendChild(sqp);
+      }
+      tr.appendChild(tdReg);
+      // RSI, MTF, Key Levels
+      const tdRsi = document.createElement('td'); tdRsi.textContent = String(it.rsi14 ?? '--'); tr.appendChild(tdRsi);
+      const tdMtf = document.createElement('td'); tdMtf.textContent = (it.mtf_1d_label || '--') + ' / ' + (it.mtf_1w_label || '--'); tr.appendChild(tdMtf);
+      const tdLvl = document.createElement('td');
+      tdLvl.textContent = fmtP(it.breakout_price, it.price_decimals) + ' / ' + fmtP(it.stop_loss, it.price_decimals) + ' / ' + fmtP(it.tp1, it.price_decimals);
+      tr.appendChild(tdLvl);
+      // Sparkline
+      const tdSp = document.createElement('td');
+      const spCv = document.createElement('canvas'); spCv.width = 86; spCv.height = 24;
+      tdSp.appendChild(spCv); tr.appendChild(tdSp);
+      const arr = it.sparkline || [];
+      drawSpark(spCv, arr, arr.length >= 2 && arr[arr.length - 1] >= arr[0] ? '#f24444' : '#10bc84');
+      tbody.appendChild(tr);
+    });
+  }
+
+  ['qInput', 'marketSel', 'regimeSel', 'sqzSel', 'noVetoCb'].forEach(function(id) {
+    document.getElementById(id).addEventListener('input', renderTable);
+    document.getElementById(id).addEventListener('change', renderTable);
+  });
+  document.querySelectorAll('th[data-sort]').forEach(function(th) {
+    th.addEventListener('click', function() {
+      const k = th.getAttribute('data-sort');
+      if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; }
+      renderTable();
+    });
+  });
+  if (errors.length) {
+    const eb = document.getElementById('errBox');
+    const h = document.createElement('div'); h.style.color = '#f87171'; h.style.fontWeight = '700'; h.textContent = '跳过/失败标的 (' + errors.length + '):';
+    eb.appendChild(h);
+    errors.slice(0, 12).forEach(function(e) {
+      const d = document.createElement('div'); d.className = 'muted'; d.textContent = e.symbol + ': [' + e.code + '] ' + e.message;
+      eb.appendChild(d);
+    });
+  }
+  renderQuads();
+  renderTable();
+})();
+</script>
+</body>
+</html>

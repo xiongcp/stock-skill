@@ -93,6 +93,8 @@ def replay_recorded(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.Te
         allow_network: bool = True,
         run_backtest: bool = False,
         backtest_step: int = 1,
+        compare_symbol: str | None = None,
+        benchmark_cache: dict | None = None,
     ) -> dict:
         current_hooks = (
             data_gateway.fetch_sina_daily_bars,
@@ -107,7 +109,14 @@ def replay_recorded(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.Te
         # 用例在本夹具之后又 monkeypatch 了任何东西（如 test_g02 让渲染器重算结构层时报错）时不能走缓存，
         # 否则被改写的函数根本不会执行，守护测试会随用例顺序静默失效
         patched_after_fixture = len(monkeypatch._setattr) != fixture_patch_count[0]
-        if input_path is not None or not allow_network or current_hooks != orig_hooks or patched_after_fixture:
+        if (
+            input_path is not None
+            or not allow_network
+            or current_hooks != orig_hooks
+            or patched_after_fixture
+            or compare_symbol is not None
+            or benchmark_cache is not None
+        ):
             return _ORIG_RUN_PIPELINE(
                 request,
                 output_dir=output_dir,
@@ -115,6 +124,8 @@ def replay_recorded(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.Te
                 allow_network=allow_network,
                 run_backtest=run_backtest,
                 backtest_step=backtest_step,
+                compare_symbol=compare_symbol,
+                benchmark_cache=benchmark_cache,
             )
         norm_req = {k: v for k, v in request.items() if v is not None}
         key = (json.dumps(norm_req, sort_keys=True, ensure_ascii=False), bool(run_backtest), int(backtest_step))

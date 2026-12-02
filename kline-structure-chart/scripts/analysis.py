@@ -13,7 +13,7 @@ from contracts import (
     compute_canonical_hash,
 )
 from forecast import compute_conformal_forecast
-from indicators import compute_all_indicators
+from indicators import anchored_vwap, compute_all_indicators, compute_auto_avwaps
 from market_rules import (
     DEFAULT_BENCHMARKS,
     STALE_SESSIONS_VETO_THRESHOLD,
@@ -27,14 +27,18 @@ from market_rules import (
     rescale_bars_as_of,
     round_to_tick,
 )
+from mtf_technicals import aggregate_period_bars, compute_mtf_technicals_matrix, export_enriched_bars
 from patterns import (
     causal_nadaraya_watson,
     causal_swing_pivots,
     compute_volume_profile,
     detect_candlestick_patterns,
+    detect_compression_bars,
     detect_divergences,
+    detect_extended_divergences,
     detect_geometric_patterns,
     detect_smc_structures,
+    enhance_smc_structures,
 )
 from market_structure import compute_market_layer
 from structure import HISTORY_BARS, STRUCT_DAYS, compute_structure_layer
@@ -310,7 +314,25 @@ def analyze_bundle(
         ind_all["series"]["atr14"],
     )
     all_algebraic_patterns = cdl_patterns + geo_patterns + div_patterns
-    smc_structures = detect_smc_structures(sview, causal_pivs, ind_all["series"]["atr14"], lookback=80, price_decimals=p_dec)
+    base_smc = detect_smc_structures(sview, causal_pivs, ind_all["series"]["atr14"], lookback=80, price_decimals=p_dec)
+    smc_structures = enhance_smc_structures(
+        sview, causal_pivs, ind_all["series"]["atr14"], base_smc, lookback=80, price_decimals=p_dec
+    )
+    extended_patterns = (
+        detect_extended_divergences(
+            sview,
+            causal_pivs,
+            ind_all["series"]["rsi14"],
+            ind_all["series"]["macd"]["hist"],
+            ind_all["series"]["obv"],
+            ind_all["series"]["atr14"],
+            price_decimals=p_dec,
+        )
+        + detect_compression_bars(sview, ind_all["series"]["atr14"], lookback=10)
+    )
+    hist_pivs = causal_swing_pivots(hist, zz_thr, price_decimals=p_dec)
+    auto_avwap = compute_auto_avwaps(hist, hist_pivs, price_decimals=p_dec)
+    mtf_technicals = compute_mtf_technicals_matrix(completed, price_decimals=p_dec) if include_forecast else None
     vol_profile = compute_volume_profile(sview, lookback=min(120, len(sview)), num_bins=24, price_decimals=p_dec)
 
     # 4. 大盘基准状态与相对强弱（先大盘、后个股）
@@ -495,38 +517,29 @@ def analyze_bundle(
 
     # 8. 导出用于交互式 HTML 看板的完整时间序列（按品种最小价位保留小数，避免 ETF 0.001 价位被截成 2 位小数）
     p_dec = price_decimals(float(last_c), inst["market"], inst["asset_type"], view[-1]["day"])
-    disp_offset = len(completed) - len(view)
     view_bars_export: list[dict[str, Any]] = []
+    weekly_bars_export: list[dict[str, Any]] = []
+    monthly_bars_export: list[dict[str, Any]] = []
     if include_forecast:
         nw_smooth = causal_nadaraya_watson([float(b["close"]) for b in view], bandwidth=3.0)
-        for i, b in enumerate(view):
-            full_i = disp_offset + i
-            view_bars_export.append(
-                {
-                    "idx": i,
-                    "day": b["day"],
-                    "open": round(float(b["open"]), p_dec),
-                    "high": round(float(b["high"]), p_dec),
-                    "low": round(float(b["low"]), p_dec),
-                    "close": round(float(b["close"]), p_dec),
-                    "volume": round(float(b.get("volume") or 0.0), 2),
-                    "complete": True,
-                    "ma20": round(float(ma_series[20][full_i]), p_dec) if ma_series[20][full_i] is not None else None,
-                    "ma60": round(float(ma_series[60][full_i]), p_dec) if ma_series[60][full_i] is not None else None,
-                    "ma120": round(float(ma_series[120][full_i]), p_dec) if ma_series[120][full_i] is not None else None,
-                    "ma250": round(float(ma_series[250][full_i]), p_dec) if ma_series[250][full_i] is not None else None,
-                    "kernel_smooth": round(nw_smooth[i], p_dec),
-                    "rsi14": round(float(ind_full["series"]["rsi14"][full_i]), 2)
-                    if ind_full["series"]["rsi14"][full_i] is not None
-                    else None,
-                    "macd_hist": round(float(ind_full["series"]["macd"]["hist"][full_i]), 3)
-                    if ind_full["series"]["macd"]["hist"][full_i] is not None
-                    else None,
-                    "rvol20": round(float(ind_full["series"]["rvol20"][full_i]), 2)
-                    if ind_full["series"]["rvol20"][full_i] is not None
-                    else None,
-                }
-            )
+        comp_day_idx = {str(b["day"]): idx for idx, b in enumerate(completed)}
+        avwap_full: dict[str, list[float | None]] = {}
+        for ak, info in auto_avwap["snapshot"].items():
+            if info and info.get("anchor_day") in comp_day_idx:
+                avwap_full[ak] = anchored_vwap(completed, comp_day_idx[info["anchor_day"]])
+        view_bars_export = export_enriched_bars(
+            completed,
+            view_len=len(view),
+            price_decimals=p_dec,
+            ind_full=ind_full,
+            kernel_smooth=nw_smooth,
+            avwap_series=avwap_full,
+        )
+        # 1W / 1M 离线切换序列（由已收盘日线聚合，零额外联网）
+        w_raw = aggregate_period_bars(completed, "1W")
+        m_raw = aggregate_period_bars(completed, "1M")
+        weekly_bars_export = export_enriched_bars(w_raw, view_len=min(len(w_raw), 160), price_decimals=p_dec)
+        monthly_bars_export = export_enriched_bars(m_raw, view_len=min(len(m_raw), 60), price_decimals=p_dec)
 
     replay_snapshots = (
         _build_replay_snapshots(
@@ -552,11 +565,17 @@ def analyze_bundle(
         else ([ladder["resistances"][0]["price"], ladder["resistances"][0]["price"]] if ladder["resistances"] else [float(last_c) * 1.02, float(last_c) * 1.03])
     )
 
+    tv_ind_snap = {
+        **ind_all["snapshot"]["tv_indicators"],
+        "anchored_vwap": auto_avwap["snapshot"],
+    }
     math_indicators = {
         "trend": ind_all["snapshot"]["trend"],
         "momentum": ind_all["snapshot"]["momentum"],
         "volatility": ind_all["snapshot"]["volatility"],
         "qlib_factors": ind_all["snapshot"]["qlib_factors"],
+        "tv_indicators": tv_ind_snap,
+        "mtf_technicals": mtf_technicals,
         "structure_levels": {
             "poc_price": vol_profile["poc_price"],
             "vah_price": vol_profile["vah_price"],
@@ -581,6 +600,7 @@ def analyze_bundle(
         "market_layer": market_layer,
         "mathematical_indicators": math_indicators,
         "algebraic_patterns_detected": all_algebraic_patterns,
+        "extended_patterns": extended_patterns,
         "smc_structures": smc_structures,
         "volume_profile": vol_profile,
         "market_regime": target_regime,
@@ -595,6 +615,9 @@ def analyze_bundle(
         "replay_snapshots": replay_snapshots,
         "series_export": {
             "bars": view_bars_export,
+            "weekly_bars": weekly_bars_export,
+            "monthly_bars": monthly_bars_export,
+            "corporate_events": list(prov.get("corporate_events") or []),
             "pivots": [dict(p, idx=p["idx"] + off) for p in pivots if p["idx"] + off >= 0],
             "background": background,
             "intraday": active_intra,

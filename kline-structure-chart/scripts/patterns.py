@@ -715,3 +715,384 @@ def compute_volume_profile(
         "note": "由 OHLCV 价格区间近似计算的成交分布，不等于真实持仓筹码成本。",
         "bins": bins_out,
     }
+
+
+def annotate_pivot_structure(
+    pivots: list[dict[str, Any]],
+    atr: float,
+    price_decimals: int = 2,
+) -> list[dict[str, Any]]:
+    """为已确认波段拐点标注严格因果的 HH / LH / EQH / HL / LL / EQL 结构标签。"""
+    confirmed = [p for p in pivots if p.get("confirmed")]
+    eq_tol = max(1e-6, 0.20 * max(atr, 1e-6))
+    prev_h: float | None = None
+    prev_l: float | None = None
+    out: list[dict[str, Any]] = []
+    for p in confirmed:
+        price = float(p["price"])
+        if p["kind"] == "H":
+            if prev_h is None:
+                lbl = "H"
+            elif abs(price - prev_h) <= eq_tol:
+                lbl = "EQH"
+            elif price > prev_h:
+                lbl = "HH"
+            else:
+                lbl = "LH"
+            prev_h = price
+        else:
+            if prev_l is None:
+                lbl = "L"
+            elif abs(price - prev_l) <= eq_tol:
+                lbl = "EQL"
+            elif price > prev_l:
+                lbl = "HL"
+            else:
+                lbl = "LL"
+            prev_l = price
+        out.append(
+            {
+                "idx": int(p["idx"]),
+                "day": str(p["day"]),
+                "price": round(price, price_decimals),
+                "kind": str(p["kind"]),
+                "label": lbl,
+                "confirmed_at_day": p.get("confirmed_at_day"),
+            }
+        )
+    return out
+
+
+def detect_extended_divergences(
+    bars: list[dict[str, Any]],
+    pivots: list[dict[str, Any]],
+    rsi_vals: list[float | None],
+    macd_hist: list[float | None],
+    obv_vals: list[float],
+    atr_vals: list[float | None],
+    price_decimals: int = 2,
+) -> list[dict[str, Any]]:
+    """扩展背离检测（纯描述，不改变既有评分）：MACD 柱常规顶/底背离、OBV 顶/底背离、RSI 隐藏背离（Hidden Divergence）。"""
+    out: list[dict[str, Any]] = []
+    if not bars:
+        return out
+    confirmed = [p for p in pivots if p.get("confirmed")]
+    lows = [p for p in confirmed if p["kind"] == "L"]
+    highs = [p for p in confirmed if p["kind"] == "H"]
+    atr = float(atr_vals[-1]) if (atr_vals and atr_vals[-1] is not None) else max(1e-6, float(bars[-1]["close"]) * 0.015)
+
+    # 1. MACD 柱常规底/顶背离
+    if len(lows) >= 2:
+        l1, l2 = lows[-2], lows[-1]
+        i1, i2 = int(l1["idx"]), int(l2["idx"])
+        if i2 - i1 >= 5 and i2 < len(macd_hist) and macd_hist[i1] is not None and macd_hist[i2] is not None:
+            p1, p2 = float(l1["price"]), float(l2["price"])
+            m1, m2 = float(macd_hist[i1]), float(macd_hist[i2])
+            if p2 < p1 - 0.25 * atr and m1 < 0 and m2 > m1:
+                out.append(
+                    {
+                        "pattern": "MACD_BULLISH_DIVERGENCE",
+                        "name_cn": "MACD 底背离",
+                        "category": "divergence",
+                        "direction": "BULLISH",
+                        "observed_at": l2["day"],
+                        "confirmed_at": l2.get("confirmed_at_day") or l2["day"],
+                        "points": [
+                            {"day": l1["day"], "price": round(p1, price_decimals), "indicator": round(m1, 4)},
+                            {"day": l2["day"], "price": round(p2, price_decimals), "indicator": round(m2, 4)},
+                        ],
+                        "formula_verified": (
+                            f"Low2({p2:.2f}) < Low1({p1:.2f}) - 0.25*ATR({atr:.2f}) "
+                            f"AND MACD_Hist2({m2:.4f}) > MACD_Hist1({m1:.4f}) < 0"
+                        ),
+                    }
+                )
+    if len(highs) >= 2:
+        h1, h2 = highs[-2], highs[-1]
+        i1, i2 = int(h1["idx"]), int(h2["idx"])
+        if i2 - i1 >= 5 and i2 < len(macd_hist) and macd_hist[i1] is not None and macd_hist[i2] is not None:
+            p1, p2 = float(h1["price"]), float(h2["price"])
+            m1, m2 = float(macd_hist[i1]), float(macd_hist[i2])
+            if p2 > p1 + 0.25 * atr and m1 > 0 and m2 < m1:
+                out.append(
+                    {
+                        "pattern": "MACD_BEARISH_DIVERGENCE",
+                        "name_cn": "MACD 顶背离",
+                        "category": "divergence",
+                        "direction": "BEARISH",
+                        "observed_at": h2["day"],
+                        "confirmed_at": h2.get("confirmed_at_day") or h2["day"],
+                        "points": [
+                            {"day": h1["day"], "price": round(p1, price_decimals), "indicator": round(m1, 4)},
+                            {"day": h2["day"], "price": round(p2, price_decimals), "indicator": round(m2, 4)},
+                        ],
+                        "formula_verified": (
+                            f"High2({p2:.2f}) > High1({p1:.2f}) + 0.25*ATR({atr:.2f}) "
+                            f"AND MACD_Hist2({m2:.4f}) < MACD_Hist1({m1:.4f}) > 0"
+                        ),
+                    }
+                )
+
+    # 2. OBV 量价背离
+    if len(lows) >= 2:
+        l1, l2 = lows[-2], lows[-1]
+        i1, i2 = int(l1["idx"]), int(l2["idx"])
+        if i2 - i1 >= 5 and i2 < len(obv_vals):
+            p1, p2 = float(l1["price"]), float(l2["price"])
+            o1, o2 = float(obv_vals[i1]), float(obv_vals[i2])
+            if p2 < p1 - 0.25 * atr and o2 > o1:
+                out.append(
+                    {
+                        "pattern": "OBV_BULLISH_DIVERGENCE",
+                        "name_cn": "OBV 底背离",
+                        "category": "divergence",
+                        "direction": "BULLISH",
+                        "observed_at": l2["day"],
+                        "confirmed_at": l2.get("confirmed_at_day") or l2["day"],
+                        "formula_verified": f"Low2({p2:.2f}) < Low1({p1:.2f}) - 0.25*ATR AND OBV2({o2:.0f}) > OBV1({o1:.0f})",
+                    }
+                )
+    if len(highs) >= 2:
+        h1, h2 = highs[-2], highs[-1]
+        i1, i2 = int(h1["idx"]), int(h2["idx"])
+        if i2 - i1 >= 5 and i2 < len(obv_vals):
+            p1, p2 = float(h1["price"]), float(h2["price"])
+            o1, o2 = float(obv_vals[i1]), float(obv_vals[i2])
+            if p2 > p1 + 0.25 * atr and o2 < o1:
+                out.append(
+                    {
+                        "pattern": "OBV_BEARISH_DIVERGENCE",
+                        "name_cn": "OBV 顶背离",
+                        "category": "divergence",
+                        "direction": "BEARISH",
+                        "observed_at": h2["day"],
+                        "confirmed_at": h2.get("confirmed_at_day") or h2["day"],
+                        "formula_verified": f"High2({p2:.2f}) > High1({p1:.2f}) + 0.25*ATR AND OBV2({o2:.0f}) < OBV1({o1:.0f})",
+                    }
+                )
+
+    # 3. RSI 隐藏背离（趋势延续：上升趋势低点抬高但 RSI 走低；下降趋势高点压低但 RSI 走高）
+    if len(lows) >= 2:
+        l1, l2 = lows[-2], lows[-1]
+        i1, i2 = int(l1["idx"]), int(l2["idx"])
+        if i2 - i1 >= 5 and i2 < len(rsi_vals) and rsi_vals[i1] is not None and rsi_vals[i2] is not None:
+            p1, p2 = float(l1["price"]), float(l2["price"])
+            r1, r2 = float(rsi_vals[i1]), float(rsi_vals[i2])
+            if p2 > p1 + 0.25 * atr and r2 < r1 - 2.5 and r2 < 52.0:
+                out.append(
+                    {
+                        "pattern": "RSI_HIDDEN_BULLISH_DIVERGENCE",
+                        "name_cn": "RSI 隐藏看涨背离",
+                        "category": "divergence",
+                        "direction": "BULLISH",
+                        "observed_at": l2["day"],
+                        "confirmed_at": l2.get("confirmed_at_day") or l2["day"],
+                        "formula_verified": f"Low2({p2:.2f}) > Low1({p1:.2f}) + 0.25*ATR AND RSI2({r2:.1f}) < RSI1({r1:.1f}) - 2.5",
+                    }
+                )
+    if len(highs) >= 2:
+        h1, h2 = highs[-2], highs[-1]
+        i1, i2 = int(h1["idx"]), int(h2["idx"])
+        if i2 - i1 >= 5 and i2 < len(rsi_vals) and rsi_vals[i1] is not None and rsi_vals[i2] is not None:
+            p1, p2 = float(h1["price"]), float(h2["price"])
+            r1, r2 = float(rsi_vals[i1]), float(rsi_vals[i2])
+            if p2 < p1 - 0.25 * atr and r2 > r1 + 2.5 and r2 > 48.0:
+                out.append(
+                    {
+                        "pattern": "RSI_HIDDEN_BEARISH_DIVERGENCE",
+                        "name_cn": "RSI 隐藏看跌背离",
+                        "category": "divergence",
+                        "direction": "BEARISH",
+                        "observed_at": h2["day"],
+                        "confirmed_at": h2.get("confirmed_at_day") or h2["day"],
+                        "formula_verified": f"High2({p2:.2f}) < High1({p1:.2f}) - 0.25*ATR AND RSI2({r2:.1f}) > RSI1({r1:.1f}) + 2.5",
+                    }
+                )
+    return out
+
+
+def detect_compression_bars(
+    bars: list[dict[str, Any]],
+    atr_vals: list[float | None],
+    lookback: int = 10,
+) -> list[dict[str, Any]]:
+    """窄幅压缩 K 线检测（纯描述）：Inside Bar（孕线/内包线）、NR4、NR7。"""
+    n = len(bars)
+    if n < 7:
+        return []
+    out: list[dict[str, Any]] = []
+    start = max(6, n - lookback)
+    ranges = [max(0.0, float(b["high"]) - float(b["low"])) for b in bars]
+    for t in range(start, n):
+        b = bars[t]
+        prev = bars[t - 1]
+        h, l = float(b["high"]), float(b["low"])
+        ph, pl = float(prev["high"]), float(prev["low"])
+        rng = ranges[t]
+        if h <= ph and l >= pl and rng < (ph - pl):
+            out.append(
+                {
+                    "pattern": "CDL_INSIDE_BAR",
+                    "name_cn": "内包孕线(Inside Bar)",
+                    "category": "compression",
+                    "direction": "NEUTRAL",
+                    "bar_idx": t,
+                    "observed_at": b["day"],
+                    "confirmed_at": b["day"],
+                    "formula_verified": f"High({h:.2f}) <= PrevHigh({ph:.2f}) AND Low({l:.2f}) >= PrevLow({pl:.2f})",
+                }
+            )
+        if rng > 0 and rng <= min(ranges[t - 6 : t + 1]):
+            out.append(
+                {
+                    "pattern": "NR7_COMPRESSION",
+                    "name_cn": "NR7 七日最窄波动",
+                    "category": "compression",
+                    "direction": "NEUTRAL",
+                    "bar_idx": t,
+                    "observed_at": b["day"],
+                    "confirmed_at": b["day"],
+                    "formula_verified": f"Range({rng:.2f}) == min(Range[t-6..t])",
+                }
+            )
+        elif rng > 0 and rng <= min(ranges[t - 3 : t + 1]):
+            out.append(
+                {
+                    "pattern": "NR4_COMPRESSION",
+                    "name_cn": "NR4 四日最窄波动",
+                    "category": "compression",
+                    "direction": "NEUTRAL",
+                    "bar_idx": t,
+                    "observed_at": b["day"],
+                    "confirmed_at": b["day"],
+                    "formula_verified": f"Range({rng:.2f}) == min(Range[t-3..t])",
+                }
+            )
+    return out[-6:]
+
+
+def enhance_smc_structures(
+    bars: list[dict[str, Any]],
+    pivots: list[dict[str, Any]],
+    atr_vals: list[float | None],
+    base_smc: dict[str, Any],
+    lookback: int = 80,
+    price_decimals: int = 2,
+) -> dict[str, Any]:
+    """在既有 SMC 基础上补充严格因果的 CHoCH、EQH/EQL 流动性池、Premium/Discount 溢折价区与 HH/HL/LH/LL 标签。
+
+    不改动 base_smc 的 fvgs / order_blocks / structure_breaks，确保既有评分与风控零变化。
+    """
+    n = len(bars)
+    if n < 5:
+        return dict(base_smc)
+    atr = float(atr_vals[-1]) if (atr_vals and atr_vals[-1] is not None) else max(1e-6, float(bars[-1]["close"]) * 0.015)
+    sub_start = max(0, n - lookback)
+    labeled = annotate_pivot_structure(pivots, atr, price_decimals=price_decimals)
+    recent_labeled = [p for p in labeled if p["idx"] >= sub_start]
+
+    # 1. CHoCH（Change of Character：先确认趋势方向序列 HH/HL 或 LH/LL，再发生反向破位）
+    choch_list: list[dict[str, Any]] = []
+    highs = [p for p in recent_labeled if p["kind"] == "H"]
+    lows = [p for p in recent_labeled if p["kind"] == "L"]
+    # 看涨 CHoCH：最近已确认低点是 LL（此前空头结构），且其前方的已确认高点是 LH，随后收盘有效突破该 LH
+    if lows and highs and lows[-1]["label"] == "LL":
+        ll = lows[-1]
+        prior_lhs = [h for h in highs if h["idx"] < ll["idx"]]
+        if prior_lhs:
+            lh = prior_lhs[-1]
+            lh_price = float(lh["price"])
+            scan_start = max(int(ll["idx"]) + 1, int(lh["idx"]) + 1)
+            for k in range(scan_start, n):
+                if float(bars[k]["close"]) > lh_price:
+                    choch_list.append(
+                        {
+                            "type": "BULLISH_CHOCH",
+                            "day": str(bars[k]["day"]),
+                            "idx": k,
+                            "broken_level": round(lh_price, price_decimals),
+                            "pivot_day": lh["day"],
+                            "formula_verified": f"After LL[{ll['day']}]({ll['price']:.2f}), Close[{bars[k]['day']}]({float(bars[k]['close']):.2f}) > PriorHigh[{lh['day']}]({lh_price:.2f})",
+                        }
+                    )
+                    break
+    # 看跌 CHoCH：最近已确认高点是 HH（此前多头结构），随后收盘有效跌破其前方的已确认低点 HL
+    if highs and lows and highs[-1]["label"] == "HH":
+        hh = highs[-1]
+        prior_hls = [l for l in lows if l["idx"] < hh["idx"]]
+        if prior_hls:
+            hl = prior_hls[-1]
+            hl_price = float(hl["price"])
+            scan_start = max(int(hh["idx"]) + 1, int(hl["idx"]) + 1)
+            for k in range(scan_start, n):
+                if float(bars[k]["close"]) < hl_price:
+                    choch_list.append(
+                        {
+                            "type": "BEARISH_CHOCH",
+                            "day": str(bars[k]["day"]),
+                            "idx": k,
+                            "broken_level": round(hl_price, price_decimals),
+                            "pivot_day": hl["day"],
+                            "formula_verified": f"After HH[{hh['day']}]({hh['price']:.2f}), Close[{bars[k]['day']}]({float(bars[k]['close']):.2f}) < PriorLow[{hl['day']}]({hl_price:.2f})",
+                        }
+                    )
+                    break
+
+    # 2. EQH / EQL 流动性池（同类已确认拐点价差 <= 0.35 * ATR）
+    pools: list[dict[str, Any]] = []
+    pool_tol = max(1e-6, 0.35 * atr)
+    for kind, pool_type in (("H", "EQH"), ("L", "EQL")):
+        pts = [p for p in recent_labeled if p["kind"] == kind]
+        if len(pts) >= 2:
+            p1, p2 = pts[-2], pts[-1]
+            if abs(float(p1["price"]) - float(p2["price"])) <= pool_tol:
+                lo_p = min(float(p1["price"]), float(p2["price"]))
+                hi_p = max(float(p1["price"]), float(p2["price"]))
+                after = bars[int(p2["idx"]) + 1 :]
+                swept = (
+                    any(float(b["high"]) > hi_p for b in after)
+                    if kind == "H"
+                    else any(float(b["low"]) < lo_p for b in after)
+                )
+                pools.append(
+                    {
+                        "kind": pool_type,
+                        "days": [p1["day"], p2["day"]],
+                        "zone": [round(lo_p, price_decimals), round(hi_p, price_decimals)],
+                        "swept": swept,
+                        "formula_verified": f"|{p1['day']}({p1['price']:.2f}) - {p2['day']}({p2['price']:.2f})| <= 0.35*ATR({atr:.2f})",
+                    }
+                )
+
+    # 3. Premium / Discount 溢价折价区 & OTE（0.618 ~ 0.786）
+    pd_zone = None
+    if highs and lows:
+        sw_hi = max(highs[-2:], key=lambda p: float(p["price"]))
+        sw_lo = min(lows[-2:], key=lambda p: float(p["price"]))
+        hi_v, lo_v = float(sw_hi["price"]), float(sw_lo["price"])
+        if hi_v > lo_v:
+            eq = (hi_v + lo_v) / 2.0
+            span = hi_v - lo_v
+            last_c = float(bars[-1]["close"])
+            pos_pct = round((last_c - lo_v) / span * 100.0, 1)
+            cur_zone = "PREMIUM" if last_c > eq + 0.05 * span else ("DISCOUNT" if last_c < eq - 0.05 * span else "EQUILIBRIUM")
+            # 多头 OTE 折价回撤区（从高点回撤 61.8%~78.6%）；空头 OTE 溢价反抽区（从低点反弹 61.8%~78.6%）
+            pd_zone = {
+                "swing_low": round(lo_v, price_decimals),
+                "swing_low_day": sw_lo["day"],
+                "swing_high": round(hi_v, price_decimals),
+                "swing_high_day": sw_hi["day"],
+                "equilibrium": round(eq, price_decimals),
+                "position_pct": pos_pct,
+                "current_zone": cur_zone,
+                "bull_ote_zone": [round(hi_v - 0.786 * span, price_decimals), round(hi_v - 0.618 * span, price_decimals)],
+                "bear_ote_zone": [round(lo_v + 0.618 * span, price_decimals), round(lo_v + 0.786 * span, price_decimals)],
+            }
+
+    return {
+        **base_smc,
+        "choch": choch_list[-2:],
+        "liquidity_pools": pools[-4:],
+        "premium_discount": pd_zone,
+        "pivot_labels": recent_labeled[-10:],
+    }

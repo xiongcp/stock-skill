@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### 新增（TradingView 级看盘终端、扩展指标库、Watchlist 批量扫描与条件告警）
+
+- **契约变更（新增实验字段，`x-stability: experimental`）**：
+  - `indicators.tv_indicators`：新增 OBV、MFI(14)、CMF(20)、KDJ(9,3,3)、CCI(20)、Williams %R(14)、Keltner Channels(20,1.5)、TTM Squeeze（`BB ⊂ KC` 状态与线性回归动量）、严格因果 Ichimoku 云带位置、自动锚定 AVWAP（YTD / 最近波段高点 / 最近波段低点）与周/月 Classic 枢轴点。OBV/MFI/CCI/WILLR 已通过 TA-Lib 金标准逐点对照。
+  - `indicators.mtf_technicals`：新增 1D / 1W / 1M 多周期客观指标条件计数汇总（不输出胜率或强烈买入指令，跨 `--days` 窗口不变）。
+  - `structure.smc` 补充 `choch`（`BULLISH_CHOCH` / `BEARISH_CHOCH`）、`liquidity_pools`（`EQH` / `EQL`）、`premium_discount`（溢价/折价/中轴/OTE）与 `pivot_sequence`；`structure.extended_patterns` 补充 MACD/OBV/RSI 隐藏背离与 Inside Bar / NR4 / NR7 窄幅压缩（纯描述，不改变既有评分与风控决策）。
+- **契约变更（`backtest.json`，不在 schema 约束内）**：`backtest` 新增 `all_trades` 全量成交明细与 `equity_curve`（策略净值、水下回撤与同期买入持有对照），`causal_replay_audit.modules_audited` 新增 `tv_indicators_and_smc`。
+- **TradingView 级离线交互看板重构（`scripts/render_html.py` + `assets/dashboard/{style.css,app.js}`）**：
+  - 删除 v5 过渡适配层，拆分为模块化静态资源内联打包（零外部依赖，体积远低于 Cloudflare Worker 1MB 上限）。
+  - 支持自由滚轮缩放/拖拽平移/Y 轴拉伸/双击归位、`1D/1W/1M` 离线切换、实心/空心/Heikin-Ashi K 线、线性/Log/% 坐标、暗/浅色主题、全屏看盘与快捷键（`Alt+L`/`Alt+R`/`+/-`/`Esc`）。
+  - 补齐多副图堆叠（最多 3 个：`Vol`/`完整 MACD(DIF+DEA+Hist)`/`RSI`/`KDJ`/`ADX`/`OBV`/`CMF`/`MFI`/`TTM Squeeze`）、主图右侧真实成交分布直方图与动态可见区间 VPVR、BB/KC/EMA/Supertrend/AVWAP/Ichimoku/枢轴点/分红拆股 `D/S` 圆标/回测买卖点叠加、逐根 K 线复盘播放。
+  - 新增左侧画图工具栏（`Shift+拖拽` 标尺、趋势线、水平线、矩形、斐波那契、点击式 AVWAP、固定区间 FRVP、磁吸与 `localStorage` 持久化）以及**拖拽式多/空仓位框双向联动 If-Then 净盈亏比试算器**；底部新增「多周期指标矩阵」与「策略回测 Strategy Tester（净值/回撤曲线 + 可点击跳转交易明细表）」。
+- **多标的批量扫描与条件告警**：
+  - 新增 `scripts/scan_watchlist.py`：支持 100+ 股票池并发限流扫描、同市场大盘基准与 VIX 共享缓存、单标的故障隔离，输出 Screener JSON/Markdown 与 2×2 四宫格离线工作台 HTML。
+  - 新增 `scripts/check_alerts.py`：从 `result.json` 或 `watchlist_screener.json` 导出关键结构与风控告警规则，并按真实已收盘行情巡检触发状态。
+  - `scripts/analyze_and_forecast.py` 新增 `--compare <代码>` 归一化对比叠加曲线支持。
+
 ### 修复（基准时效与盘中回复）
 
 - **契约变更（新增稳定字段）**：`market_context.benchmark_as_of`、`market_context.relative_strength_as_of`、`market_context.benchmark_lag_sessions` 分别披露基准日线和相对强弱的截止日与基准落后标的的交易日数。基准滞后时保留行情来源质量状态，并以 `BENCHMARK_STALE` 暂停新增做多确认，基准状态分只供历史参考。

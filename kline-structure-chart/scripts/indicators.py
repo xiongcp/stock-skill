@@ -325,6 +325,372 @@ def vwap_rolling(bars: list[dict[str, Any]], period: int = 20) -> list[float | N
     return out
 
 
+def obv(bars: list[dict[str, Any]]) -> list[float]:
+    """能量潮 On-Balance Volume（与 TA-Lib OBV 逐点一致：首根取首日成交量）。"""
+    n = len(bars)
+    if n == 0:
+        return []
+    out: list[float] = [0.0] * n
+    cur = float(bars[0].get("volume") or 0.0)
+    out[0] = cur
+    for i in range(1, n):
+        c = float(bars[i]["close"])
+        pc = float(bars[i - 1]["close"])
+        v = float(bars[i].get("volume") or 0.0)
+        if c > pc:
+            cur += v
+        elif c < pc:
+            cur -= v
+        out[i] = cur
+    return out
+
+
+def mfi(bars: list[dict[str, Any]], period: int = 14) -> list[float | None]:
+    """资金流量指标 Money Flow Index（与 TA-Lib MFI 逐点一致，首值落在下标 period）。"""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if n <= period or period <= 0:
+        return out
+    tps = [(float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0 for b in bars]
+    pos_mf = [0.0] * n
+    neg_mf = [0.0] * n
+    for i in range(1, n):
+        rmf = tps[i] * float(bars[i].get("volume") or 0.0)
+        if tps[i] > tps[i - 1]:
+            pos_mf[i] = rmf
+        elif tps[i] < tps[i - 1]:
+            neg_mf[i] = rmf
+    sum_pos = sum(pos_mf[1 : period + 1])
+    sum_neg = sum(neg_mf[1 : period + 1])
+    for i in range(period, n):
+        if i > period:
+            sum_pos += pos_mf[i] - pos_mf[i - period]
+            sum_neg += neg_mf[i] - neg_mf[i - period]
+        total = sum_pos + sum_neg
+        out[i] = 0.0 if total < 1e-12 else (100.0 * sum_pos / total)
+    return out
+
+
+def cmf(bars: list[dict[str, Any]], period: int = 20) -> list[float | None]:
+    """蔡金资金流 Chaikin Money Flow（[-1, 1]，首值落在下标 period - 1）。"""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if n < period or period <= 0:
+        return out
+    mfv = [0.0] * n
+    vols = [0.0] * n
+    for i, b in enumerate(bars):
+        h, l, c = float(b["high"]), float(b["low"]), float(b["close"])
+        v = float(b.get("volume") or 0.0)
+        vols[i] = v
+        mfm = 0.0 if h <= l else ((c - l) - (h - c)) / (h - l)
+        mfv[i] = mfm * v
+    s_mfv = sum(mfv[:period])
+    s_vol = sum(vols[:period])
+    for i in range(period - 1, n):
+        if i >= period:
+            s_mfv += mfv[i] - mfv[i - period]
+            s_vol += vols[i] - vols[i - period]
+        out[i] = 0.0 if s_vol <= 0 else (s_mfv / s_vol)
+    return out
+
+
+def kdj(bars: list[dict[str, Any]], n_period: int = 9, m1: int = 3, m2: int = 3) -> dict[str, list[float | None]]:
+    """经典 A/港股 KDJ(9, 3, 3)（单边因果递推，K/D 初值 50，J = 3K - 2D）。"""
+    n = len(bars)
+    k_out: list[float | None] = [None] * n
+    d_out: list[float | None] = [None] * n
+    j_out: list[float | None] = [None] * n
+    if n < n_period or n_period <= 0:
+        return {"k": k_out, "d": d_out, "j": j_out}
+    k_val = 50.0
+    d_val = 50.0
+    for i in range(n_period - 1, n):
+        win = bars[i - n_period + 1 : i + 1]
+        hh = max(float(b["high"]) for b in win)
+        ll = min(float(b["low"]) for b in win)
+        c = float(bars[i]["close"])
+        rsv = 50.0 if hh <= ll else max(0.0, min(100.0, (c - ll) / (hh - ll) * 100.0))
+        k_val = ((m1 - 1) * k_val + rsv) / m1
+        d_val = ((m2 - 1) * d_val + k_val) / m2
+        k_out[i] = k_val
+        d_out[i] = d_val
+        j_out[i] = 3.0 * k_val - 2.0 * d_val
+    return {"k": k_out, "d": d_out, "j": j_out}
+
+
+def cci(bars: list[dict[str, Any]], period: int = 20) -> list[float | None]:
+    """顺势指标 Commodity Channel Index（与 TA-Lib CCI 逐点一致）。"""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if n < period or period <= 0:
+        return out
+    tps = [(float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0 for b in bars]
+    for i in range(period - 1, n):
+        win = tps[i - period + 1 : i + 1]
+        ma = sum(win) / period
+        md = sum(abs(x - ma) for x in win) / period
+        out[i] = 0.0 if md <= 1e-12 else (tps[i] - ma) / (0.015 * md)
+    return out
+
+
+def williams_r(bars: list[dict[str, Any]], period: int = 14) -> list[float | None]:
+    """威廉指标 Williams %R（与 TA-Lib WILLR 逐点一致，范围 [-100, 0]）。"""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if n < period or period <= 0:
+        return out
+    for i in range(period - 1, n):
+        win = bars[i - period + 1 : i + 1]
+        hh = max(float(b["high"]) for b in win)
+        ll = min(float(b["low"]) for b in win)
+        c = float(bars[i]["close"])
+        out[i] = 0.0 if hh <= ll else -100.0 * (hh - c) / (hh - ll)
+    return out
+
+
+def keltner_channels(
+    bars: list[dict[str, Any]],
+    ema_period: int = 20,
+    atr_period: int = 14,
+    mult: float = 1.5,
+) -> dict[str, list[float | None]]:
+    """肯特纳通道 Keltner Channels（中轨 EMA20，上下轨 ± mult * ATR14）。"""
+    n = len(bars)
+    closes = [float(b["close"]) for b in bars]
+    mid = ema(closes, ema_period)
+    a_vals = atr_series(bars, atr_period)
+    upper: list[float | None] = [None] * n
+    lower: list[float | None] = [None] * n
+    for i in range(n):
+        if mid[i] is not None and a_vals[i] is not None:
+            upper[i] = float(mid[i]) + mult * float(a_vals[i])
+            lower[i] = float(mid[i]) - mult * float(a_vals[i])
+    return {"upper": upper, "mid": mid, "lower": lower}
+
+
+def ttm_squeeze(
+    bars: list[dict[str, Any]],
+    bb_period: int = 20,
+    bb_std: float = 2.0,
+    kc_period: int = 20,
+    kc_atr_period: int = 14,
+    kc_mult: float = 1.5,
+) -> dict[str, list[Any]]:
+    """TTM Squeeze（布林带完全缩入肯特纳通道内部判定真实压缩，线性回归动量判定释放方向，严格单边因果）。"""
+    n = len(bars)
+    closes = [float(b["close"]) for b in bars]
+    bb = bollinger_bands(closes, bb_period, bb_std)
+    kc = keltner_channels(bars, kc_period, kc_atr_period, kc_mult)
+    sma_bb = bb["mid"]
+
+    on_out: list[bool | None] = [None] * n
+    mom_out: list[float | None] = [None] * n
+    state_out: list[str | None] = [None] * n
+    deltas: list[float | None] = [None] * n
+
+    for i in range(bb_period - 1, n):
+        win = bars[i - bb_period + 1 : i + 1]
+        hh = max(float(b["high"]) for b in win)
+        ll = min(float(b["low"]) for b in win)
+        if sma_bb[i] is not None:
+            donchian_mid = (hh + ll) / 2.0
+            deltas[i] = closes[i] - (donchian_mid + float(sma_bb[i])) / 2.0
+
+    # Precompute OLS regression weights at x = L - 1 for window length L = bb_period
+    L = bb_period
+    mx = (L - 1) / 2.0
+    sxx = sum((x - mx) ** 2 for x in range(L))
+    for i in range(n):
+        if (
+            bb["upper"][i] is not None
+            and bb["lower"][i] is not None
+            and kc["upper"][i] is not None
+            and kc["lower"][i] is not None
+        ):
+            on_out[i] = bool(float(bb["lower"][i]) > float(kc["lower"][i]) and float(bb["upper"][i]) < float(kc["upper"][i]))
+        if i >= 2 * L - 2 and sxx > 0:
+            sub = deltas[i - L + 1 : i + 1]
+            if all(v is not None for v in sub):
+                ys = [float(v) for v in sub]
+                my = sum(ys) / L
+                slope = sum((x - mx) * (y - my) for x, y in enumerate(ys)) / sxx
+                mom_out[i] = my + slope * (L - 1 - mx)
+        if on_out[i] is not None:
+            prev_on = on_out[i - 1] if i > 0 else False
+            if on_out[i]:
+                state_out[i] = "SQUEEZE_ON"
+            elif prev_on:
+                m_val = mom_out[i] if mom_out[i] is not None else 0.0
+                state_out[i] = "FIRED_UP" if m_val > 0 else ("FIRED_DOWN" if m_val < 0 else "FIRED_FLAT")
+            else:
+                state_out[i] = "OFF"
+    return {"on": on_out, "momentum": mom_out, "state": state_out}
+
+
+def ichimoku(
+    bars: list[dict[str, Any]],
+    tenkan_period: int = 9,
+    kijun_period: int = 26,
+    senkou_b_period: int = 52,
+    displacement: int = 26,
+) -> dict[str, list[float | None]]:
+    """严格因果一目均衡表 Ichimoku Cloud：
+    - span_a[t] / span_b[t] 为 t 时刻当前云带值（取自 t - displacement 时刻的先行计算），绝不使用未来 K 线；
+    - span_a_lead[t] / span_b_lead[t] 为 t 时刻向前推演 displacement 根的先行云带值（只供右侧图表展示）。
+    """
+    n = len(bars)
+    tenkan: list[float | None] = [None] * n
+    kijun: list[float | None] = [None] * n
+    span_a_lead: list[float | None] = [None] * n
+    span_b_lead: list[float | None] = [None] * n
+    span_a: list[float | None] = [None] * n
+    span_b: list[float | None] = [None] * n
+
+    def _mid_hl(end_i: int, length: int) -> float:
+        sub = bars[end_i - length + 1 : end_i + 1]
+        return (max(float(b["high"]) for b in sub) + min(float(b["low"]) for b in sub)) / 2.0
+
+    for i in range(n):
+        if i >= tenkan_period - 1:
+            tenkan[i] = _mid_hl(i, tenkan_period)
+        if i >= kijun_period - 1:
+            kijun[i] = _mid_hl(i, kijun_period)
+        if tenkan[i] is not None and kijun[i] is not None:
+            span_a_lead[i] = (float(tenkan[i]) + float(kijun[i])) / 2.0
+        if i >= senkou_b_period - 1:
+            span_b_lead[i] = _mid_hl(i, senkou_b_period)
+        if i >= displacement:
+            span_a[i] = span_a_lead[i - displacement]
+            span_b[i] = span_b_lead[i - displacement]
+    return {
+        "tenkan": tenkan,
+        "kijun": kijun,
+        "span_a": span_a,
+        "span_b": span_b,
+        "span_a_lead": span_a_lead,
+        "span_b_lead": span_b_lead,
+    }
+
+
+def anchored_vwap(bars: list[dict[str, Any]], anchor_idx: int) -> list[float | None]:
+    """锚定成交量加权均价 Anchored VWAP（自 anchor_idx 起累计，之前为 None，严格因果）。"""
+    n = len(bars)
+    out: list[float | None] = [None] * n
+    if not bars or anchor_idx < 0 or anchor_idx >= n:
+        return out
+    pv = 0.0
+    vv = 0.0
+    for i in range(anchor_idx, n):
+        b = bars[i]
+        tp = (float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0
+        vol = float(b.get("volume") or 0.0)
+        pv += tp * vol
+        vv += vol
+        out[i] = pv / vv if vv > 0 else float(b["close"])
+    return out
+
+
+def compute_auto_avwaps(
+    bars: list[dict[str, Any]],
+    confirmed_pivots: list[dict[str, Any]],
+    price_decimals: int = 2,
+) -> dict[str, Any]:
+    """自动计算三条结构锚定 VWAP：年初 YTD、最近已确认波段高点、最近已确认波段低点。"""
+    if not bars:
+        return {"snapshot": {}, "series": {}}
+    day_to_idx = {str(b["day"]): i for i, b in enumerate(bars)}
+    last_year = str(bars[-1]["day"])[:4]
+    ytd_idx = next((i for i, b in enumerate(bars) if str(b["day"])[:4] == last_year), 0)
+
+    highs = [p for p in confirmed_pivots if p.get("confirmed") and p.get("kind") == "H" and str(p.get("day")) in day_to_idx]
+    lows = [p for p in confirmed_pivots if p.get("confirmed") and p.get("kind") == "L" and str(p.get("day")) in day_to_idx]
+
+    anchors: dict[str, int | None] = {
+        "ytd": ytd_idx,
+        "swing_high": day_to_idx[str(highs[-1]["day"])] if highs else None,
+        "swing_low": day_to_idx[str(lows[-1]["day"])] if lows else None,
+    }
+    snap: dict[str, Any] = {}
+    ser: dict[str, list[float | None]] = {}
+    for key, idx in anchors.items():
+        if idx is None:
+            snap[key] = None
+            ser[key] = [None] * len(bars)
+        else:
+            vals = anchored_vwap(bars, idx)
+            ser[key] = vals
+            last_v = vals[-1]
+            snap[key] = {
+                "anchor_day": str(bars[idx]["day"]),
+                "price": round(float(last_v), price_decimals) if last_v is not None else None,
+            }
+    return {"snapshot": snap, "series": ser}
+
+
+def compute_pivot_points(bars: list[dict[str, Any]], price_decimals: int = 2) -> dict[str, Any]:
+    """按上一完整周与上一完整月（严格排除未完成当周/当月）计算标准与斐波那契枢轴点（Classic & Fibonacci Pivot Points）。"""
+    from datetime import datetime
+
+    def _levels_from_hlc(h: float, l: float, c: float, ref_day: str) -> dict[str, Any]:
+        p = (h + l + c) / 3.0
+        rng = h - l
+        return {
+            "period_end_day": ref_day,
+            "classic": {
+                "p": round(p, price_decimals),
+                "r1": round(2.0 * p - l, price_decimals),
+                "r2": round(p + rng, price_decimals),
+                "r3": round(h + 2.0 * (p - l), price_decimals),
+                "s1": round(2.0 * p - h, price_decimals),
+                "s2": round(p - rng, price_decimals),
+                "s3": round(l - 2.0 * (h - p), price_decimals),
+            },
+            "fibonacci": {
+                "p": round(p, price_decimals),
+                "r1": round(p + 0.382 * rng, price_decimals),
+                "r2": round(p + 0.618 * rng, price_decimals),
+                "r3": round(p + 1.000 * rng, price_decimals),
+                "s1": round(p - 0.382 * rng, price_decimals),
+                "s2": round(p - 0.618 * rng, price_decimals),
+                "s3": round(p - 1.000 * rng, price_decimals),
+            },
+        }
+
+    weekly_buckets: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    monthly_buckets: dict[str, list[dict[str, Any]]] = {}
+    for b in bars:
+        if not b.get("complete", True):
+            continue
+        ds = str(b["day"])[:10]
+        dt = datetime.strptime(ds, "%Y-%m-%d").date()
+        iso_y, iso_w, _ = dt.isocalendar()
+        weekly_buckets.setdefault((iso_y, iso_w), []).append(b)
+        monthly_buckets.setdefault(ds[:7], []).append(b)
+
+    w_keys = sorted(weekly_buckets)
+    m_keys = sorted(monthly_buckets)
+    weekly_piv = None
+    if len(w_keys) >= 2:
+        prev_w = weekly_buckets[w_keys[-2]]
+        weekly_piv = _levels_from_hlc(
+            max(float(x["high"]) for x in prev_w),
+            min(float(x["low"]) for x in prev_w),
+            float(prev_w[-1]["close"]),
+            str(prev_w[-1]["day"]),
+        )
+    monthly_piv = None
+    if len(m_keys) >= 2:
+        prev_m = monthly_buckets[m_keys[-2]]
+        monthly_piv = _levels_from_hlc(
+            max(float(x["high"]) for x in prev_m),
+            min(float(x["low"]) for x in prev_m),
+            float(prev_m[-1]["close"]),
+            str(prev_m[-1]["day"]),
+        )
+    return {"weekly": weekly_piv, "monthly": monthly_piv}
+
+
 def _rank_list(vals: list[float]) -> list[float]:
     indexed = sorted(enumerate(vals), key=lambda x: x[1])
     ranks = [0.0] * len(vals)
@@ -453,6 +819,15 @@ def compute_all_indicators(bars: list[dict[str, Any]]) -> dict[str, Any]:
     adx_res = adx(bars, 14)
     rvol20 = rvol(volumes, 20)
     vwap20 = vwap_rolling(bars, 20)
+    obv_vals = obv(bars)
+    mfi14 = mfi(bars, 14)
+    cmf20 = cmf(bars, 20)
+    kdj_res = kdj(bars, 9, 3, 3)
+    cci20 = cci(bars, 20)
+    willr14 = williams_r(bars, 14)
+    kc_res = keltner_channels(bars, 20, 14, 1.5)
+    sqz_res = ttm_squeeze(bars, 20, 2.0, 20, 14, 1.5)
+    ichi_res = ichimoku(bars, 9, 26, 52, 26)
     qlib_factors = compute_qlib_orthogonal_factors(bars, atr14, vwap20)
 
     def _last(arr: list[Any], digits: int = 2) -> float | None:
@@ -466,6 +841,15 @@ def compute_all_indicators(bars: list[dict[str, Any]]) -> dict[str, Any]:
     last_close = closes[-1] if closes else 0.0
     px = max(2, math.ceil(4 - math.log10(last_close))) if last_close > 0 else 2
     rvol_last = _last(rvol20, 2)
+    piv_pts = compute_pivot_points(bars, price_decimals=px)
+
+    sa_last = ichi_res["span_a"][-1] if ichi_res["span_a"] else None
+    sb_last = ichi_res["span_b"][-1] if ichi_res["span_b"] else None
+    if sa_last is not None and sb_last is not None:
+        cloud_hi, cloud_lo = max(float(sa_last), float(sb_last)), min(float(sa_last), float(sb_last))
+        cloud_pos = "ABOVE_CLOUD" if last_close > cloud_hi else ("BELOW_CLOUD" if last_close < cloud_lo else "IN_CLOUD")
+    else:
+        cloud_pos = None
 
     return {
         "series": {
@@ -481,6 +865,15 @@ def compute_all_indicators(bars: list[dict[str, Any]]) -> dict[str, Any]:
             "adx": adx_res,
             "rvol20": rvol20,
             "vwap20": vwap20,
+            "obv": obv_vals,
+            "mfi14": mfi14,
+            "cmf20": cmf20,
+            "kdj": kdj_res,
+            "cci20": cci20,
+            "willr14": willr14,
+            "keltner": kc_res,
+            "ttm_squeeze": sqz_res,
+            "ichimoku": ichi_res,
         },
         "snapshot": {
             "trend": {
@@ -521,5 +914,27 @@ def compute_all_indicators(bars: list[dict[str, Any]]) -> dict[str, Any]:
                 "bbw_percentile_120": _last(bbw_pct),
             },
             "qlib_factors": qlib_factors,
+            "tv_indicators": {
+                "obv": _last(obv_vals, 2),
+                "mfi14": _last(mfi14, 2),
+                "cmf20": _last(cmf20, 4),
+                "kdj_k": _last(kdj_res["k"], 2),
+                "kdj_d": _last(kdj_res["d"], 2),
+                "kdj_j": _last(kdj_res["j"], 2),
+                "cci20": _last(cci20, 2),
+                "willr14": _last(willr14, 2),
+                "kc_upper": _last(kc_res["upper"], px),
+                "kc_mid": _last(kc_res["mid"], px),
+                "kc_lower": _last(kc_res["lower"], px),
+                "ttm_squeeze_on": sqz_res["on"][-1] if sqz_res["on"] else None,
+                "ttm_squeeze_state": sqz_res["state"][-1] if sqz_res["state"] else None,
+                "ttm_squeeze_momentum": _last(sqz_res["momentum"], px + 2),
+                "ichimoku_tenkan": _last(ichi_res["tenkan"], px),
+                "ichimoku_kijun": _last(ichi_res["kijun"], px),
+                "ichimoku_span_a": _last(ichi_res["span_a"], px),
+                "ichimoku_span_b": _last(ichi_res["span_b"], px),
+                "ichimoku_cloud_position": cloud_pos,
+                "pivot_points": piv_pts,
+            },
         },
     }

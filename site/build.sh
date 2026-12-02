@@ -9,6 +9,10 @@ cp site/index.html site/favicon.svg site/og-image.png site/dashboard-demo-zh.web
 for dir in examples/*/; do
   sym="$(basename "$dir")"
   mkdir -p "$out/examples/$sym"
-  cp "$dir${sym}_preview.png" "$dir${sym}_dashboard.html" "$out/examples/$sym/"
+  if [ -f "$dir${sym}_preview.png" ] && [ -f "$dir${sym}_dashboard.html" ]; then
+    cp "$dir${sym}_preview.png" "$dir${sym}_dashboard.html" "$out/examples/$sym/"
+  elif [ -f "${dir}watchlist_workbench.html" ]; then
+    cp "${dir}watchlist_workbench.html" "$out/examples/$sym/"
+  fi
 done
 touch "$out/.nojekyll"

@@ -21,12 +21,11 @@
       "symbol": "600519.SH",
       "market": "CN",
       "asset_type": "equity",
-      "display_bars": 120,
-      "structure_bars": 120,
       "horizon_bars": 15,
       "max_risk_pct": 0.01,
       "color_scheme": "auto",
-      "as_of": "2026-10-15"
+      "as_of": "2026-10-15",
+      "adjustment": "total_return"
     }
   },
   "quality": {
@@ -182,6 +181,9 @@
     "regime_score": 6.0,
     "relative_strength_vs_index": 1.1164,
     "benchmark_missing": false,
+    "benchmark_as_of": "2026-10-15",
+    "relative_strength_as_of": "2026-10-15",
+    "benchmark_lag_sessions": 0,
     "source": "SINA_LIVE_DAILY",
     "bench_ret1": -0.01225,
     "bench_ret5": -0.03347,
@@ -1504,6 +1506,32 @@
         "formula_verified": "LowerWick(10.90) >= 2.0*Body(2.89) AND UpperWick/Range(0.14) <= 0.18 AND Range(16.00) >= 0.75*ATR(20.05) AND LowRank20(0.22)"
       }
     ],
+    "extended_patterns": [
+      {
+        "pattern": "MACD_BULLISH_DIVERGENCE",
+        "name_cn": "MACD 底背离",
+        "direction": "BULLISH",
+        "observed_at": "2026-09-28"
+      },
+      {
+        "pattern": "NR4_COMPRESSION",
+        "name_cn": "NR4 四日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-09-28"
+      },
+      {
+        "pattern": "NR4_COMPRESSION",
+        "name_cn": "NR4 四日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-09-29"
+      },
+      {
+        "pattern": "CDL_INSIDE_BAR",
+        "name_cn": "内包孕线(Inside Bar)",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-08"
+      }
+    ],
     "smc": {
       "fvgs": [
         {
@@ -1520,7 +1548,23 @@
       ],
       "order_blocks": [],
       "structure_breaks": [],
-      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。"
+      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。",
+      "choch": [],
+      "liquidity_pools": [],
+      "premium_discount": {
+        "equilibrium": 1294.03,
+        "position_pct": 64.4,
+        "current_zone": "PREMIUM",
+        "bull_ote_zone": [
+          1256.32,
+          1278.47
+        ],
+        "bear_ote_zone": [
+          1309.6,
+          1331.75
+        ]
+      },
+      "pivot_sequence": "HH→HL→EQH→LL→LH→LL"
     },
     "volume_profile": {
       "poc_price": 1293.79,
@@ -1766,6 +1810,47 @@
       "vwap20_deviation_atr": 2.1439,
       "vpa_pullback_dryup": false,
       "vpa_upthrust_distribution": false
+    },
+    "tv_indicators": {
+      "obv": -69152158.0,
+      "mfi14": 56.8,
+      "cmf20": 0.0259,
+      "kdj_k": 84.27,
+      "kdj_d": 69.87,
+      "kdj_j": 113.09,
+      "cci20": 189.45,
+      "willr14": -5.34,
+      "kc_upper": 1306.84,
+      "kc_lower": 1241.41,
+      "ttm_squeeze_on": false,
+      "ttm_squeeze_state": "OFF",
+      "ttm_squeeze_momentum": 3.2132,
+      "ichimoku_cloud_position": "ABOVE_CLOUD",
+      "avwap_ytd": 1327.09,
+      "avwap_swing_high": 1274.58,
+      "avwap_swing_low": 1269.19,
+      "pivot_weekly_p": 1262.33,
+      "pivot_monthly_p": 1275.19
+    },
+    "mtf_technicals": {
+      "1D": {
+        "label_cn": "偏多条件占优",
+        "bull": 13,
+        "neutral": 4,
+        "bear": 1
+      },
+      "1W": {
+        "label_cn": "偏空条件占优",
+        "bull": 2,
+        "neutral": 7,
+        "bear": 7
+      },
+      "1M": {
+        "label_cn": "偏空条件占优",
+        "bull": 2,
+        "neutral": 1,
+        "bear": 8
+      }
     }
   },
   "scenarios": {
@@ -1977,6 +2062,11 @@
     "short": {
       "available": false,
       "reason": "A 股融券受标的名单、券源与额度限制，本技能不提供做空计划；持仓者参考防守计划"
+    },
+    "next_session_limits": {
+      "day": "2026-10-16",
+      "upper_price": 1444.27,
+      "lower_price": 1181.67
     }
   },
   "volatility_range": {
@@ -2354,6 +2444,7 @@
       1160.08,
       1170.28,
       1177.14,
+      1181.67,
       1212.12,
       1215.52,
       1215.71,
@@ -2377,6 +2468,7 @@
       1239.53,
       1240.26,
       1241.14,
+      1241.41,
       1242.0,
       1243.88,
       1244.01,
@@ -2442,6 +2534,7 @@
       1268.0,
       1268.11,
       1269.01,
+      1269.19,
       1269.54,
       1269.9,
       1270.1,
@@ -2458,6 +2551,7 @@
       1273.98,
       1274.12,
       1274.28,
+      1274.58,
       1274.66,
       1274.89,
       1274.98,
@@ -2559,6 +2653,7 @@
       1302.5,
       1303.26,
       1304.4,
+      1306.84,
       1308.09,
       1308.61,
       1308.88,
@@ -2575,6 +2670,7 @@
       1321.13,
       1323.46,
       1325.21,
+      1327.09,
       1327.2,
       1327.73,
       1328.58,
@@ -2646,6 +2742,7 @@
       1429.26,
       1436.95,
       1440.44,
+      1444.27,
       1445.71,
       1449.43,
       1463.43,

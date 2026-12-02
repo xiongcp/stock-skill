@@ -33,14 +33,15 @@ def _assert_same(ours: list[float | None], ref: np.ndarray, tail: int | None = N
 
 
 @pytest.fixture(params=DATASETS)
-def ohlc(request: pytest.FixtureRequest) -> tuple[list[dict], np.ndarray, np.ndarray, np.ndarray]:
+def ohlc(request: pytest.FixtureRequest) -> tuple[list[dict], np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     bars = load_recorded(request.param)
     h, l, c = (np.array([float(b[k]) for b in bars]) for k in ("high", "low", "close"))
-    return bars, h, l, c
+    v = np.array([float(b.get("volume") or 0.0) for b in bars], dtype=float)
+    return bars, h, l, c, v
 
 
 def test_exact_match_indicators(ohlc) -> None:
-    bars, h, l, c = ohlc
+    bars, h, l, c, v = ohlc
     closes = list(c)
     _assert_same(ind.sma(closes, 20), talib.SMA(c, 20))
     _assert_same(ind.ema(closes, 20), talib.EMA(c, 20))
@@ -56,10 +57,15 @@ def test_exact_match_indicators(ohlc) -> None:
     slow_k, slow_d = talib.STOCH(h, l, c, 14, 3, 0, 3, 0)
     _assert_same(st["k"], slow_k, tail=len(c) - 20)
     _assert_same(st["d"], slow_d)
+    # TradingView 扩展指标金标准对照
+    _assert_same(ind.obv(bars), talib.OBV(c, v))
+    _assert_same(ind.mfi(bars, 14), talib.MFI(h, l, c, v, 14), rtol=1e-7)
+    _assert_same(ind.cci(bars, 20), talib.CCI(h, l, c, 20), rtol=1e-7)
+    _assert_same(ind.williams_r(bars, 14), talib.WILLR(h, l, c, 14), rtol=1e-7)
 
 
 def test_converged_match_indicators(ohlc) -> None:
-    bars, h, l, c = ohlc
+    bars, h, l, c, _v = ohlc
     m = ind.macd(list(c), 12, 26, 9)
     dif, dea, hist = talib.MACD(c, 12, 26, 9)
     _assert_same(m["macd"], dif, tail=600, rtol=1e-7)
@@ -73,7 +79,7 @@ def test_converged_match_indicators(ohlc) -> None:
 
 def test_supertrend_matches_wilder_atr_ratchet_reference(ohlc) -> None:
     """以 TA-Lib Wilder ATR(14) 为基准独立推导 Supertrend(14, 3.0) 上下轨棘轮与方向翻转，逐点核对。"""
-    bars, h, l, c = ohlc
+    bars, h, l, c, _v = ohlc
     atr_ref = talib.ATR(h, l, c, 14)
     got = ind.supertrend(bars, period=14, multiplier=3.0)
     n = len(bars)

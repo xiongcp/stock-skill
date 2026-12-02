@@ -67,7 +67,8 @@ kline-structure-chart/
 ├── pyproject.toml / uv.lock          # Python >= 3.12；运行期只依赖 Pillow，dev 组含 numpy、pytest、pytest-xdist（并行跑测试）与 TA-Lib（仅用于金标准测试）
 ├── requirements.txt                  # 没有 uv 时 venv + pip 用的运行期依赖，版本与 uv.lock 一致（test_docs_contract 校验）
 ├── assets/
-│   └── analysis.schema.json          # v6 result.json 全量 schema，字段带 x-stability（contracts.validate_report 以它为唯一来源）
+│   ├── analysis.schema.json          # v6 result.json 全量 schema，字段带 x-stability（contracts.validate_report 以它为唯一来源）
+│   └── dashboard/                    # TradingView 风格离线交互看板模块化静态资源（style.css + app.js，由 render_html.py 内联打包）
 ├── scripts/
 │   ├── analyze_and_forecast.py       # 主 CLI：取数 -> 结构层 -> 分析 -> JSON+PNG+HTML (+回测)
 │   ├── contract_v6.py                # 内部报告 → v6 result.json / chart_data.json 投影、产物文件名、SCHEMA_VERSION
@@ -81,8 +82,11 @@ kline-structure-chart/
 │   ├── price_text.py                 # 价格文本识别与可引用价位收集
 │   ├── lint_response.py              # Agent 回复文本契约校验器（否决置顶、价格白名单、禁用术语与免责声明检查）
 │   ├── session_context.py            # 按回复时点核验用户确认持仓、实报成交与已完成分钟线条件
-│   ├── indicators.py                 # SMA/EMA/MACD/RSI/Stoch/ATR/ADX/Supertrend/BB/RVOL/VWAP + 量价因子
-│   ├── patterns.py                   # 因果核平滑、因果 ZigZag、蜡烛形态、双底/双顶/通道、RSI 背离、SMC、Volume Profile
+│   ├── indicators.py                 # SMA/EMA/MACD/RSI/Stoch/ATR/ADX/Supertrend/BB/RVOL/VWAP + OBV/MFI/CMF/KDJ/CCI/Will%R/Keltner/TTM Squeeze/Ichimoku/AVWAP/Pivot Points + 量价因子
+│   ├── mtf_technicals.py             # 1D/1W/1M 多周期客观指标条件计数矩阵与周/月线交互看板全指标序列导出（纯描述，零前视）
+│   ├── patterns.py                   # 因果核平滑、因果 ZigZag、蜡烛/压缩形态、双底/双顶/通道、RSI/MACD/OBV/隐藏背离、SMC(FVG/OB/BOS/CHoCH/EQH-EQL/溢折价区)、Volume Profile
+│   ├── scan_watchlist.py             # 100+ 股票池批量扫描器、共享基准缓存、Screener 与 2×2 四宫格离线工作台 HTML
+│   ├── check_alerts.py               # TradingView 风格条件告警规则导出与已收盘行情巡检
 │   ├── strategies.py                 # 五类 Regime 分类、五个规则策略、多周期规则评分
 │   ├── risk.py                       # 左右侧计划、三重屏障点位、仓位计算、多空证伪与风控否决
 │   ├── forecast.py                   # 未来 H 步正常波动范围（收盘价中心、按期限 split-conformal 校准与样本外审计）
@@ -112,6 +116,7 @@ kline-structure-chart/
     ├── test_market_structure.py      # 大盘结构与周期层：阶段规则、对齐关系、决策不变、契约与呈现（录制真实行情）
     ├── test_tested_zones.py          # 多次测试价区：固定样例、性质与边界、决策不变、报告与看板呈现（录制真实行情）
     ├── test_v6_contract.py           # v6 输出契约：去预测化、schema、体积预算与命令行信封
+    ├── test_tv_features.py           # TradingView 复刻功能回归：扩展指标、CHoCH/溢折价区、多周期矩阵、交互看板、Watchlist 扫描与告警巡检
     ├── check_days_invariance.py      # 跨展示窗口 (60~500日) 结构层不变性回归校验
     ├── record_fixtures.py            # 联网录制真实行情 fixture（手动执行）
     └── fixtures/

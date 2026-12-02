@@ -188,14 +188,15 @@
         <span class="chip"><span lang="zh">开源</span><span lang="en">Open source</span></span>
         <span class="chip">Agent Skill</span>
         <span class="chip"><span lang="zh">A股 · 港股 · 美股</span><span lang="en">A-shares · Hong Kong · US</span></span>
+        <span class="chip"><span lang="zh">TradingView 级离线终端 · 100+ 股票池</span><span lang="en">TradingView-grade Offline UI · 100+ Watchlist</span></span>
       </div>
       <h1>
         <span lang="zh" class="keep">让 AI 助手<wbr>用真实行情<wbr>和确定性算法<wbr>读 K 线</span>
         <span lang="en">Let your AI agent read K-line charts with real data and deterministic math</span>
       </h1>
       <p class="lead">
-        <span lang="zh">kline-structure-chart 是给 Claude Code、Codex 等 AI 助手用的技能。一句话提问，助手运行 Python 在真实行情上计算 K 线结构、三重屏障风控计划、15 日正常波动范围和无前视回测，产出 JSON、PNG 结构图和离线交互看板。</span>
-        <span lang="en">kline-structure-chart is a skill for AI agents such as Claude Code and Codex. Ask one question and the agent runs Python on real market data to compute K-line structure, a triple-barrier risk plan, a 15-day normal volatility range and a no-lookahead backtest, delivered as JSON, a PNG chart and an offline interactive dashboard.</span>
+        <span lang="zh">kline-structure-chart 是直接装进 Claude Code、Codex、Cursor、Gemini CLI 等 AI 助手的量化看盘技能。对话一句话，助手自动在真实行情上计算全套指标、SMC、多周期矩阵、三重屏障风控、15 日正常波动范围与无前视回测，产出 JSON、PNG 结构图、TradingView 级单文件离线看板与 100+ 股票池四宫格工作台。</span>
+        <span lang="en">kline-structure-chart is a quant charting skill built directly for AI agents like Claude Code, Codex, Cursor and Gemini CLI. Ask in plain language and the agent runs deterministic Python on real market data to compute full technical indicators, SMC, multi-timeframe matrices, triple-barrier risk plans, 15-day normal volatility ranges and no-lookahead backtests — delivered as JSON, PNG charts, a TradingView-grade offline dashboard and a 100+ stock watchlist workbench.</span>
       </p>
       <div class="cta">
         <a class="btn primary" href="#install"><span lang="zh">安装</span><span lang="en">Install</span></a>
@@ -273,39 +274,44 @@
           <p><span lang="zh">A 股（沪深北个股、ETF、指数）、港股、美股，自动配对大盘基准（沪深300 / 恒生指数 / SPY）。</span><span lang="en">A-shares (stocks, ETFs and indices), Hong Kong and US, each paired with its benchmark (CSI 300 / Hang Seng / SPY).</span></p>
         </div>
         <div class="card">
-          <span class="tag">structure</span>
-          <h3><span lang="zh">K 线数学结构</span><span lang="en">K-line structure</span></h3>
-          <p><span lang="zh">因果拐点、轨道拟合、ABC 浪型与推动 5 浪、8 类标准情景、蜡烛与双底双顶、RSI 背离、SMC、成交分布。</span><span lang="en">Causal swing points, channel fitting, ABC and 5-wave counts, 8 standard scenarios, candlestick and double top/bottom patterns, RSI divergence, SMC and a volume profile.</span></p>
+          <span class="tag">structure · SMC</span>
+          <h3><span lang="zh">K 线数学结构与高级 SMC</span><span lang="en">K-line structure &amp; SMC</span></h3>
+          <p><span lang="zh">因果拐点（HH/HL/LH/LL）、轨道拟合、ABC/推动 5 浪、8 类情景、RSI/MACD/OBV 与隐藏背离、Inside Bar/NR4/NR7、SMC（FVG/OB/BOS/CHoCH/EQH-EQL/溢折价区）与成交分布。</span><span lang="en">Causal pivots (HH/HL/LH/LL), channel fitting, ABC &amp; 5-wave counts, 8 scenarios, RSI/MACD/OBV &amp; hidden divergences, Inside Bar/NR4/NR7, SMC (FVG/OB/BOS/CHoCH/EQH-EQL/Premium-Discount) and volume profile.</span></p>
         </div>
         <div class="card">
-          <span class="tag">tested zones · new</span>
+          <span class="tag">indicators · new</span>
+          <h3><span lang="zh">全套指标与 1D/1W/1M 矩阵</span><span lang="en">Full indicators &amp; MTF matrix</span></h3>
+          <p><span lang="zh">OBV、MFI、CMF、KDJ、CCI、Will%R、Keltner + TTM Squeeze、严格因果一目均衡表、自动锚定 AVWAP、周月枢轴点与 1D/1W/1M 客观条件汇总（均通过 TA-Lib 金标准与因果审计）。</span><span lang="en">OBV, MFI, CMF, KDJ, CCI, Will%R, Keltner + TTM Squeeze, strictly causal Ichimoku, auto Anchored VWAP, weekly/monthly pivots and a 1D/1W/1M objective condition matrix (TA-Lib verified).</span></p>
+        </div>
+        <div class="card">
+          <span class="tag">supercharts · new</span>
+          <h3><span lang="zh">TradingView 级离线交互看板</span><span lang="en">TradingView-grade offline UI</span></h3>
+          <p><span lang="zh">滚轮缩放平移、Log/% 坐标、1D/1W/1M 切换、实心/空心/HA、3 副图堆叠、动态 VPVR、标尺/画线/点击 AVWAP/FRVP、拖拽多空仓位框联动摩擦试算、逐根复盘与 Strategy Tester（gzip 约 120 KB，零 CDN）。</span><span lang="en">Zoom/pan, Log/% scales, 1D/1W/1M switch, solid/hollow/HA candles, 3 stacked sub-panes, live VPVR, ruler/drawings/click-AVWAP/FRVP, draggable position tool synced with fee-adjusted R:R, bar replay and Strategy Tester (~120 KB gzip, zero CDN).</span></p>
+        </div>
+        <div class="card">
+          <span class="tag">watchlist &amp; alerts · new</span>
+          <h3><span lang="zh">100+ 股票池扫描与告警巡检</span><span lang="en">100+ watchlist &amp; alerts</span></h3>
+          <p><span lang="zh">同市场大盘基准缓存共享，并发限流扫描 100+ 股票池，生成 Screener 筛选表与 2×2 四宫格工作台；一键导出突破/跌破/止损/TP1/保本告警并按已收盘行情巡检。</span><span lang="en">Shared benchmark caching and rate-limited batch scanning for 100+ symbols with a Screener and 2×2 multi-chart workbench, plus automated alert export and closed-bar trigger checks.</span></p>
+        </div>
+        <div class="card">
+          <span class="tag">tested zones</span>
           <h3><span lang="zh">多次测试价区</span><span lang="en">Multi-touch price zones</span></h3>
           <p><span lang="zh">在主、次两个级别上由数据判断是双底、三重底还是 N 次测试的支撑压力区，并识别头肩与平台；给出状态、颈线、失效价和与上一交易日相比的变化。</span><span lang="en">On a major and a minor scale, the data decides whether it is a double bottom, a triple bottom or an N-touch support or resistance zone, plus head-and-shoulders and platforms, with state, neckline, invalidation level and what changed since the previous session.</span></p>
         </div>
         <div class="card">
           <span class="tag">market structure</span>
           <h3><span lang="zh">大盘结构与周期</span><span lang="en">Market structure and cycle</span></h3>
-          <p><span lang="zh">基准指数的通道、浪型与支撑压力，周线阶段与月线位置，以及个股与大盘的联动、相对强弱和新高新低对照。</span><span lang="en">The benchmark's channel, wave count and key levels, its weekly phase and monthly position, and how the stock moves with the market: correlation, relative strength and new highs and lows compared.</span></p>
+          <p><span lang="zh">基准指数的通道、浪型与支撑压力，周线阶段与月线位置，以及个股与大盘的联动、相对强弱、叠加对比（<code>--compare</code>）和新高新低对照。</span><span lang="en">The benchmark's channel, wave count and key levels, its weekly phase and monthly position, plus correlation, relative strength, symbol overlay (<code>--compare</code>) and new high/low comparison.</span></p>
         </div>
         <div class="card">
           <span class="tag">risk plan</span>
           <h3><span lang="zh">三重屏障风控计划</span><span lang="en">Triple-barrier risk plan</span></h3>
-          <p><span lang="zh">入场区、止损、TP1/TP2、移动保本与持仓防守；给了账户净值就按单笔风险比例算股数。</span><span lang="en">Entry zone, stop, TP1/TP2, move-to-breakeven and position defense; with an account size it computes shares from the per-trade risk fraction.</span></p>
+          <p><span lang="zh">入场区、止损、TP1/TP2、移动保本与持仓防守；给了账户净值就按单笔风险比例和三市场真实费率算整手股数。</span><span lang="en">Entry zone, stop, TP1/TP2, move-to-breakeven and position defense; with an account size it computes lot-rounded shares after real market fees.</span></p>
         </div>
         <div class="card">
-          <span class="tag">range</span>
-          <h3><span lang="zh">15 日正常波动范围</span><span lang="en">15-day normal volatility range</span></h3>
-          <p><span lang="zh">以最新收盘价为中心的 50% / 80% 区间，只描述波动幅度、不判断方向，附滚动样本外覆盖率与折算有效样本量。</span><span lang="en">50% / 80% bands centered on the latest close. They describe the size of moves, not direction, with rolling out-of-sample coverage and effective sample size.</span></p>
-        </div>
-        <div class="card">
-          <span class="tag">backtest</span>
-          <h3><span lang="zh">无前视回测</span><span lang="en">No-lookahead backtest</span></h3>
-          <p><span lang="zh">逐日回放线上计划，不学习任何参数；样本少于 30 笔时报告会明确提示参考价值低。</span><span lang="en">Replays the live plan day by day without fitting any parameters; with fewer than 30 fills the report says the statistics carry little weight.</span></p>
-        </div>
-        <div class="card">
-          <span class="tag">outputs</span>
-          <h3><span lang="zh">同源产物与回复守门</span><span lang="en">One computation, checked replies</span></h3>
-          <p><span lang="zh">结果 JSON、1920×1160 结构图、离线交互看板和中文报告出自同一份计算；<code>lint_response.py</code> 拦截编造的价格和概率话术。</span><span lang="en">Result JSON, a 1920×1160 chart, an offline dashboard and a Chinese report all come from one computation; <code>lint_response.py</code> blocks invented prices and probability claims.</span></p>
+          <span class="tag">range &amp; backtest</span>
+          <h3><span lang="zh">正常波动范围、回测与守门</span><span lang="en">Volatility range, backtest &amp; lint</span></h3>
+          <p><span lang="zh">15 日鞅中心正常波动范围、无前视逐日回测（附净值/回撤曲线与交易明细定位）和 <code>lint_response.py</code> 回复契约守门。</span><span lang="en">Direction-free 15-day volatility range, no-lookahead plan-replay backtest (with equity/drawdown curve and clickable trade list) and <code>lint_response.py</code> reply guardrails.</span></p>
         </div>
       </div>
     </div>
@@ -315,15 +321,15 @@
     <div class="wrap">
       <h2><span lang="zh">在线示例</span><span lang="en">Live demos</span></h2>
       <p class="section-lead">
-        <span lang="zh">下面三组产物都由技能脚本基于真实行情生成（数据截至 2026-10-15），没有手工修改。交互看板是技能原样输出的离线 HTML，可以开关图层、拖动历史回放。</span>
-        <span lang="en">All three sets were generated by the skill's scripts from real market data (as of 2026-10-15) with no manual edits. The dashboards are the skill's offline HTML output as-is: toggle layers and drag the history replay slider.</span>
+        <span lang="zh">下面产物均由技能脚本基于真实行情生成（数据截至 2026-10-15），无手工修改。交互看板已升级为 TradingView 风格单文件终端：支持滚轮缩放平移、1D/1W/1M 切换、对数坐标、3 副图堆叠、动态 VPVR、左侧画线/标尺/点击 AVWAP/FRVP 与拖拽仓位框。</span>
+        <span lang="en">All demos below were generated by the skill's scripts from real market data (as of 2026-10-15) with no manual edits. Dashboards now use the TradingView-grade offline terminal: zoom/pan, 1D/1W/1M switch, Log/% scale, 3 stacked sub-panes, live VPVR, drawing tools, click-AVWAP/FRVP and draggable position boxes.</span>
       </p>
       <div class="grid three">
         <article class="demo">
           <img src="examples/300308.SZ/300308.SZ_preview.png" width="1920" height="1160" loading="lazy" alt="中际旭创 300308.SZ 结构图 / Zhongji Innolight 300308.SZ chart">
           <div class="body">
             <h3><span lang="zh">中际旭创</span><span lang="en">Zhongji Innolight</span> · <code>300308.SZ</code></h3>
-            <p><span lang="zh">A 股创业板，基准沪深300，红涨绿跌。</span><span lang="en">A-share (ChiNext), CSI 300 benchmark, red up / green down.</span></p>
+            <p><span lang="zh">A 股创业板，基准沪深300，红涨绿跌。支持自由缩放、画线工具与多次测试价区切换。</span><span lang="en">A-share (ChiNext), CSI 300 benchmark, red up / green down. Zoom/pan, drawing tools and tested zones.</span></p>
             <div class="actions">
               <a class="btn small primary" href="examples/300308.SZ/300308.SZ_dashboard.html"><span lang="zh">打开交互看板</span><span lang="en">Open dashboard</span></a>
               <a class="btn small" href="https://github.com/xiongcp/stock-skill/blob/main/examples/300308.SZ/300308.SZ_report.md"><span lang="zh">中文报告</span><span lang="en">Report (Chinese)</span></a>
@@ -334,7 +340,7 @@
           <img src="examples/00700.HK/00700.HK_preview.png" width="1920" height="1160" loading="lazy" alt="腾讯控股 00700.HK 结构图 / Tencent 00700.HK chart">
           <div class="body">
             <h3><span lang="zh">腾讯控股</span><span lang="en">Tencent</span> · <code>00700.HK</code></h3>
-            <p><span lang="zh">港股，基准恒生指数，红涨绿跌。</span><span lang="en">Hong Kong, Hang Seng benchmark, red up / green down.</span></p>
+            <p><span lang="zh">港股，基准恒生指数，含 1D/1W/1M 切换、KDJ/OBV/TTM Squeeze、CHoCH 与多副图。</span><span lang="en">Hong Kong, Hang Seng benchmark, with 1D/1W/1M switch, KDJ/OBV/TTM Squeeze, CHoCH and multi-pane subcharts.</span></p>
             <div class="actions">
               <a class="btn small primary" href="examples/00700.HK/00700.HK_dashboard.html"><span lang="zh">打开交互看板</span><span lang="en">Open dashboard</span></a>
               <a class="btn small" href="https://github.com/xiongcp/stock-skill/blob/main/examples/00700.HK/00700.HK_report.md"><span lang="zh">中文报告</span><span lang="en">Report (Chinese)</span></a>
@@ -345,13 +351,32 @@
           <img src="examples/NVDA.US/NVDA.US_preview.png" width="1920" height="1160" loading="lazy" alt="英伟达 NVDA.US 结构图 / NVIDIA NVDA.US chart">
           <div class="body">
             <h3><span lang="zh">英伟达</span><span lang="en">NVIDIA</span> · <code>NVDA.US</code></h3>
-            <p><span lang="zh">美股，基准 SPY，绿涨红跌。</span><span lang="en">US, SPY benchmark, green up / red down.</span></p>
+            <p><span lang="zh">美股，基准 SPY，绿涨红跌；含自动锚定 AVWAP、一目均衡云、溢折价区与动态 VPVR。</span><span lang="en">US, SPY benchmark, green up / red down; with auto AVWAP, causal Ichimoku cloud, Premium/Discount and live VPVR.</span></p>
             <div class="actions">
               <a class="btn small primary" href="examples/NVDA.US/NVDA.US_dashboard.html"><span lang="zh">打开交互看板</span><span lang="en">Open dashboard</span></a>
               <a class="btn small" href="https://github.com/xiongcp/stock-skill/blob/main/examples/NVDA.US/NVDA.US_report.md"><span lang="zh">中文报告</span><span lang="en">Report (Chinese)</span></a>
             </div>
           </div>
         </article>
+      </div>
+      <div class="grid two" style="margin-top: 16px;">
+        <div class="card">
+          <span class="tag">strategy tester · live demo</span>
+          <h3><span lang="zh">贵州茅台 <code>600519.SH</code>（含 Strategy Tester 回测可视化）</span><span lang="en">Kweichow Moutai <code>600519.SH</code> (with Strategy Tester)</span></h3>
+          <p><span lang="zh">带完整无前视逐日回测：切到底部「策略回测」标签页可看净值曲线、水下回撤图，点击任意成交行主图自动跳转到该笔交易复盘。</span><span lang="en">Includes full no-lookahead backtest: open the bottom Strategy Tester tab for equity/drawdown curves and click any trade row to jump the chart straight to that entry.</span></p>
+          <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <a class="btn small primary" href="examples/600519.SH/600519.SH_dashboard.html"><span lang="zh">打开回测交互看板</span><span lang="en">Open backtest dashboard</span></a>
+            <a class="btn small" href="https://github.com/xiongcp/stock-skill/blob/main/examples/600519.SH/600519.SH_report.md"><span lang="zh">中文报告</span><span lang="en">Report (Chinese)</span></a>
+          </div>
+        </div>
+        <div class="card">
+          <span class="tag">watchlist workbench · new</span>
+          <h3><span lang="zh">三市场 Watchlist 筛选器与 2×2 四宫格工作台</span><span lang="en">Multi-market Watchlist Screener &amp; 2×2 Workbench</span></h3>
+          <p><span lang="zh">由 <code>scan_watchlist.py</code> 从三市场 8 只真实录制标的批量生成：支持按市场、状态、TTM Squeeze 与风控否决实时过滤排序，勾选 4 只同屏对比。</span><span lang="en">Batch-generated by <code>scan_watchlist.py</code> across 8 CN/HK/US symbols: filter by market, regime, TTM Squeeze and risk veto, sort any column, and compare up to 4 charts in a 2×2 grid.</span></p>
+          <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <a class="btn small primary" href="examples/watchlist/watchlist_workbench.html"><span lang="zh">打开四宫格工作台示例</span><span lang="en">Open watchlist workbench</span></a>
+          </div>
+        </div>
       </div>
       <p class="note">
         <span lang="zh">示例中的数字只用于说明输出格式，不代表当前行情，也不构成投资建议。</span>
@@ -362,19 +387,46 @@
 
   <section id="how">
     <div class="wrap">
-      <h2><span lang="zh">怎么用</span><span lang="en">How it works</span></h2>
+      <h2><span lang="zh">直接在 AI 助手里怎么用</span><span lang="en">How to use directly in your AI agent</span></h2>
+      <p class="section-lead">
+        <span lang="zh">装好技能并新开会话后，不用记任何命令参数——直接用自然语言告诉 Claude Code / Codex / Cursor / Gemini CLI / Hermes，助手会自动路由到单股分析、对比叠加、100+ 批量扫描或条件告警巡检。</span>
+        <span lang="en">Once installed in a fresh session, no CLI flags to memorize — talk naturally to Claude Code, Codex, Cursor, Gemini CLI or Hermes and it routes automatically to single-symbol analysis, compare overlay, 100+ watchlist scanning or alert checks.</span>
+      </p>
       <div class="grid three steps">
         <div class="card">
-          <h3><span lang="zh">安装到你的助手</span><span lang="en">Install into your agent</span></h3>
-          <p><span lang="zh">一行脚本、插件市场或 <code>npx skills</code>，装好后新开一个会话。</span><span lang="en">One-line script, plugin marketplace or <code>npx skills</code>; then start a new session.</span></p>
+          <h3><span lang="zh">安装并新开会话</span><span lang="en">Install &amp; open a new session</span></h3>
+          <p><span lang="zh">一行脚本、插件市场或 <code>npx skills</code> 装好后新开会话，助手自动加载 <code>kline-structure-chart</code>。</span><span lang="en">Install via the one-liner, plugin marketplace or <code>npx skills</code>, then start a new session so the agent loads the skill.</span></p>
         </div>
         <div class="card">
-          <h3><span lang="zh">用自然语言提问</span><span lang="en">Ask in plain language</span></h3>
-          <p><span lang="zh">"看看中际旭创的 K 线结构"、"NVDA 现在的风控计划是什么？"。只说名称时助手会先查代码，有歧义会请你选。</span><span lang="en">"Show me NVDA's K-line structure, with a backtest" or "What's the risk plan for Tencent?". Given only a name, the agent looks up the ticker and asks you to choose if it is ambiguous.</span></p>
+          <h3><span lang="zh">直接说你想看什么</span><span lang="en">Ask naturally in chat</span></h3>
+          <p><span lang="zh">单股、对比标的、100+ 自选股池或盘后告警都可以一句话触发；只说中文名时助手会先查代码，有歧义请你确认。</span><span lang="en">Trigger single-stock charts, symbol comparisons, 100+ watchlists or alert checks in one sentence; ambiguous names always prompt you to pick.</span></p>
         </div>
         <div class="card">
-          <h3><span lang="zh">拿到同源产物</span><span lang="en">Get the outputs</span></h3>
-          <p><span lang="zh">回答按报告骨架组织：大盘 → 结构 → 风控 → 波动范围 → 回测 → 免责。同时得到 <code>result.json</code>、PNG 和 HTML。</span><span lang="en">The answer follows the report: market → structure → risk plan → range → backtest → disclaimer, plus <code>result.json</code>, a PNG and the HTML dashboard.</span></p>
+          <h3><span lang="zh">拿到同源报告与交互终端</span><span lang="en">Get checked report &amp; interactive UI</span></h3>
+          <p><span lang="zh">助手按契约给出经 <code>lint_response.py</code> 校验的回答，并输出离线 HTML 看板（双击即可缩放、画线、切周月线、看回测）与四宫格工作台。</span><span lang="en">Receive a lint-verified answer plus offline HTML dashboards (zoom, draw, switch 1D/1W/1M, inspect backtests) and a 2×2 watchlist workbench.</span></p>
+        </div>
+      </div>
+
+      <div class="grid two" style="margin-top: 24px;">
+        <div class="card">
+          <span class="tag"><span lang="zh">对话模板 1 · 单股全指标 + 对比 + 回测</span><span lang="en">Prompt 1 · Single stock + Compare + Backtest</span></span>
+          <div class="cmd plain" lang="zh"><pre>帮我分析贵州茅台 600519.SH 的 K 线结构、KDJ/TTM Squeeze/SMC 和风控计划，叠加对比 000300.SH，账户 50 万、单笔最多亏 1%，带上回测和交互看板。</pre><button type="button" class="copy">复制</button></div>
+          <div class="cmd plain" lang="en"><pre>Analyze NVDA.US with full K-line structure, TTM Squeeze, SMC and risk plan, overlay SPY.US for comparison, account $100,000 risking 1%, with backtest and dashboard.</pre><button type="button" class="copy">Copy</button></div>
+        </div>
+        <div class="card">
+          <span class="tag"><span lang="zh">对话模板 2 · 100+ 股票池批量筛选</span><span lang="en">Prompt 2 · 100+ Stock Watchlist Screener</span></span>
+          <div class="cmd plain" lang="zh"><pre>用 kline-structure-chart 批量扫描 watchlist.txt 里的全部自选股，找出未触发风控否决且 TTM Squeeze 蓄势或相对强弱 RS &gt; 1.02 的标的，生成四宫格工作台 HTML。</pre><button type="button" class="copy">复制</button></div>
+          <div class="cmd plain" lang="en"><pre>Batch-scan every symbol in watchlist.txt with kline-structure-chart, filter out risk-vetoed names, highlight TTM Squeeze setups or RS &gt; 1.02, and generate the 2x2 workbench HTML.</pre><button type="button" class="copy">Copy</button></div>
+        </div>
+        <div class="card">
+          <span class="tag"><span lang="zh">对话模板 3 · 盘后关键价位告警巡检</span><span lang="en">Prompt 3 · Closed-Bar Alert Check</span></span>
+          <div class="cmd plain" lang="zh"><pre>把刚才扫描出的自选股突破位、跌破位、止损和 TP1 导出为条件告警清单，然后用最新已收盘行情检查今天有哪些标的触发了条件。</pre><button type="button" class="copy">复制</button></div>
+          <div class="cmd plain" lang="en"><pre>Export breakout, breakdown, stop-loss and TP1 alerts from the watchlist scan, then check which symbols triggered on the latest closed session.</pre><button type="button" class="copy">Copy</button></div>
+        </div>
+        <div class="card">
+          <span class="tag"><span lang="zh">对话模板 4 · Cloudflare Worker 一键分享</span><span lang="en">Prompt 4 · Export for Cloudflare Worker</span></span>
+          <div class="cmd plain" lang="zh"><pre>把刚才生成的 600519.SH 交互看板打包成 Cloudflare Worker 部署包（slug 叫 kline-600519），方便我随时在手机浏览器查看。</pre><button type="button" class="copy">复制</button></div>
+          <div class="cmd plain" lang="en"><pre>Package the generated NVDA.US dashboard into a Cloudflare Worker bundle (slug kline-nvda) so I can inspect it on mobile anytime.</pre><button type="button" class="copy">Copy</button></div>
         </div>
       </div>
     </div>

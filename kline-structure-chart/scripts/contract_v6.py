@@ -72,6 +72,90 @@ def _market_layer_fields(ml: dict[str, Any] | None) -> dict[str, Any]:
     return {"structure": structure, "cycle": ml["cycle"], "alignment": ml.get("alignment")}
 
 
+def _compact_tv_indicators(tv: dict[str, Any] | None) -> dict[str, Any] | None:
+    """投影至 result.json 的精简看盘指标快照（全量周/月 Classic & Fib 枢轴点留在 chart_data.json）。"""
+    if not isinstance(tv, dict):
+        return None
+    pp = tv.get("pivot_points") or {}
+    w_c = ((pp.get("weekly") or {}).get("classic")) or {}
+    m_c = ((pp.get("monthly") or {}).get("classic")) or {}
+    av = tv.get("anchored_vwap") or {}
+    return {
+        "obv": tv.get("obv"),
+        "mfi14": tv.get("mfi14"),
+        "cmf20": tv.get("cmf20"),
+        "kdj_k": tv.get("kdj_k"),
+        "kdj_d": tv.get("kdj_d"),
+        "kdj_j": tv.get("kdj_j"),
+        "cci20": tv.get("cci20"),
+        "willr14": tv.get("willr14"),
+        "kc_upper": tv.get("kc_upper"),
+        "kc_lower": tv.get("kc_lower"),
+        "ttm_squeeze_on": tv.get("ttm_squeeze_on"),
+        "ttm_squeeze_state": tv.get("ttm_squeeze_state"),
+        "ttm_squeeze_momentum": tv.get("ttm_squeeze_momentum"),
+        "ichimoku_cloud_position": tv.get("ichimoku_cloud_position"),
+        "avwap_ytd": (av.get("ytd") or {}).get("price"),
+        "avwap_swing_high": (av.get("swing_high") or {}).get("price"),
+        "avwap_swing_low": (av.get("swing_low") or {}).get("price"),
+        "pivot_weekly_p": w_c.get("p"),
+        "pivot_monthly_p": m_c.get("p"),
+    }
+
+
+def _compact_mtf_technicals(mtf: dict[str, Any] | None) -> dict[str, Any] | None:
+    """投影至 result.json 的精简多周期客观条件汇总（不含概率或买卖建议）。"""
+    if not isinstance(mtf, dict):
+        return None
+    tfs = mtf.get("timeframes") or {}
+    out: dict[str, Any] = {}
+    for tf_key in ("1D", "1W", "1M"):
+        item = tfs.get(tf_key)
+        if not isinstance(item, dict) or not item.get("available"):
+            out[tf_key] = None
+        else:
+            ov = item["overall"]
+            out[tf_key] = {
+                "label_cn": ov["label_cn"],
+                "bull": ov["bull"],
+                "neutral": ov["neutral"],
+                "bear": ov["bear"],
+            }
+    return out
+
+
+def _compact_smc(smc: dict[str, Any]) -> dict[str, Any]:
+    """保留原有 SMC 核心字段，以精简形态补充 CHoCH / EQH-EQL / Premium-Discount / 拐点序列。"""
+    out: dict[str, Any] = {
+        "fvgs": smc.get("fvgs") or [],
+        "order_blocks": smc.get("order_blocks") or [],
+        "structure_breaks": smc.get("structure_breaks") or [],
+        "note": smc.get("note"),
+    }
+    if "choch" in smc:
+        out["choch"] = [
+            {"type": c["type"], "day": c["day"], "broken_level": c["broken_level"], "pivot_day": c["pivot_day"]}
+            for c in (smc.get("choch") or [])[-2:]
+        ]
+    if "liquidity_pools" in smc:
+        out["liquidity_pools"] = [
+            {"kind": p["kind"], "zone": p["zone"], "swept": p["swept"]}
+            for p in (smc.get("liquidity_pools") or [])[-2:]
+        ]
+    pd_z = smc.get("premium_discount")
+    if isinstance(pd_z, dict):
+        out["premium_discount"] = {
+            "equilibrium": pd_z["equilibrium"],
+            "position_pct": pd_z["position_pct"],
+            "current_zone": pd_z["current_zone"],
+            "bull_ote_zone": pd_z["bull_ote_zone"],
+            "bear_ote_zone": pd_z["bear_ote_zone"],
+        }
+    if smc.get("pivot_labels"):
+        out["pivot_sequence"] = "→".join(str(p["label"]) for p in smc["pivot_labels"][-6:])
+    return out
+
+
 def build_result(report: dict[str, Any], files: dict[str, str]) -> dict[str, Any]:
     meta = report["meta"]
     request = report.get("request") or {}
@@ -149,11 +233,22 @@ def build_result(report: dict[str, Any], files: dict[str, str]) -> dict[str, Any
             "abc_scenario": sl["abc_scenario"],
             "wave_counts": sl["wave_counts"],
             "patterns": [{k: v for k, v in p.items() if k != "invalidated"} for p in report["algebraic_patterns_detected"]],
-            "smc": report["smc_structures"],
+            "extended_patterns": [
+                {"pattern": p["pattern"], "name_cn": p["name_cn"], "direction": p["direction"], "observed_at": p["observed_at"]}
+                for p in (report.get("extended_patterns") or [])[-4:]
+            ],
+            "smc": _compact_smc(report["smc_structures"]),
             "volume_profile": {k: v for k, v in report["volume_profile"].items() if k != "bins"},
             "tested_zones": sl.get("tested_zones"),
         },
-        "indicators": {k: mi[k] for k in ("trend", "momentum", "volatility", "qlib_factors")},
+        "indicators": {
+            "trend": mi["trend"],
+            "momentum": mi["momentum"],
+            "volatility": mi["volatility"],
+            "qlib_factors": mi["qlib_factors"],
+            "tv_indicators": _compact_tv_indicators(mi.get("tv_indicators")),
+            "mtf_technicals": _compact_mtf_technicals(mi.get("mtf_technicals")),
+        },
         "scenarios": {
             "horizon_bars": rs["horizon_bars"],
             "atr_pct": rs.get("atr_pct"),
@@ -307,14 +402,39 @@ def _trim_to_size_budget(result: dict[str, Any], target_prices: Callable[[], lis
     result["quality"]["notes"] = [*base_notes, note + "；裁剪后仍超出预算"]
 
 
-def build_chart_data(report: dict[str, Any]) -> dict[str, Any]:
+def build_chart_data(
+    report: dict[str, Any],
+    backtest: dict[str, Any] | None = None,
+    compare: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     se = report["series_export"]
     rs = report["rule_scenarios"]
+    bt_viz = None
+    if backtest and isinstance(backtest.get("backtest"), dict):
+        bt = backtest["backtest"]
+        bt_viz = {
+            "all_long_signals": bt.get("all_long_signals"),
+            "buy_and_hold_return_pct": bt.get("buy_and_hold_return_pct"),
+            "market_attribution": bt.get("market_attribution"),
+            "rule_score_ic": bt.get("rule_score_ic"),
+            "equity_curve": list(bt.get("equity_curve") or []),
+            "all_trades": list(bt.get("all_trades") or []),
+            "sample_size_warning": bt.get("sample_size_warning"),
+        }
     return {
         "schema_version": SCHEMA_VERSION,
         "stability": "unstable",
         "note": "非稳定接口：只供本技能的 PNG/HTML 渲染器读取，字段可能在任何版本变化；对外请读 result.json",
         "bars": se["bars"],
+        "weekly_bars": list(se.get("weekly_bars") or []),
+        "monthly_bars": list(se.get("monthly_bars") or []),
+        "corporate_events": list(se.get("corporate_events") or []),
+        "compare": compare,
+        "pivot_points": (report["mathematical_indicators"].get("tv_indicators") or {}).get("pivot_points"),
+        "anchored_vwap_meta": (report["mathematical_indicators"].get("tv_indicators") or {}).get("anchored_vwap"),
+        "mtf_technicals_full": report["mathematical_indicators"].get("mtf_technicals"),
+        "smc_pivot_labels": list((report.get("smc_structures") or {}).get("pivot_labels") or []),
+        "extended_patterns_full": list(report.get("extended_patterns") or []),
         "pivots": se["pivots"],
         "background": se.get("background"),
         "intraday": se.get("intraday"),
@@ -326,4 +446,5 @@ def build_chart_data(report: dict[str, Any]) -> dict[str, Any]:
             "active": [{"id": s["id"], **_draw_only(s)} for s in rs.get("scenarios") or []],
         },
         "replay_snapshots": list(report.get("replay_snapshots") or []),
+        "backtest_viz": bt_viz,
     }

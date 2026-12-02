@@ -29,6 +29,7 @@ from patterns import (
     detect_divergences,
     detect_geometric_patterns,
     detect_smc_structures,
+    enhance_smc_structures,
 )
 from market_structure import compute_market_layer
 from risk import compute_triple_barrier_plan
@@ -146,10 +147,23 @@ def run_causal_replay_audit(
         ext_ind = compute_all_indicators(ext_corrupted)
         if abs((sub_ind["series"]["atr14"][-1] or 0.0) - (ext_ind["series"]["atr14"][cut - 1] or 0.0)) > 1e-9:
             mismatches.append(f"ATR14 mutated at cut={cut}")
-        sub_smc = detect_smc_structures(sub[-STRUCT_DAYS:], causal_swing_pivots(sub[-STRUCT_DAYS:], thr_sub), sub_ind["series"]["atr14"][-STRUCT_DAYS:])
-        for brk in sub_smc["structure_breaks"]:
+        for tv_k in ("obv", "mfi14", "cmf20", "cci20", "willr14"):
+            sv = sub_ind["series"][tv_k][-1]
+            ev = ext_ind["series"][tv_k][cut - 1]
+            if (sv is None) != (ev is None) or (sv is not None and abs(float(sv) - float(ev)) > 1e-7):
+                mismatches.append(f"TV indicator {tv_k} mutated at cut={cut}")
+        if sub_ind["series"]["ttm_squeeze"]["on"][-1] != ext_ind["series"]["ttm_squeeze"]["on"][cut - 1]:
+            mismatches.append(f"TTM Squeeze mutated at cut={cut}")
+        for ik in ("tenkan", "kijun", "span_a", "span_b"):
+            sv = sub_ind["series"]["ichimoku"][ik][-1]
+            ev = ext_ind["series"]["ichimoku"][ik][cut - 1]
+            if (sv is None) != (ev is None) or (sv is not None and abs(float(sv) - float(ev)) > 1e-7):
+                mismatches.append(f"Ichimoku {ik} mutated at cut={cut}")
+        sub_smc_base = detect_smc_structures(sub[-STRUCT_DAYS:], causal_swing_pivots(sub[-STRUCT_DAYS:], thr_sub), sub_ind["series"]["atr14"][-STRUCT_DAYS:])
+        sub_smc = enhance_smc_structures(sub[-STRUCT_DAYS:], causal_swing_pivots(sub[-STRUCT_DAYS:], thr_sub), sub_ind["series"]["atr14"][-STRUCT_DAYS:], sub_smc_base)
+        for brk in sub_smc["structure_breaks"] + sub_smc.get("choch", []):
             if brk["day"] > cut_day or brk["pivot_day"] > brk["day"]:
-                mismatches.append(f"Future BOS leaked at cut={cut}: {brk}")
+                mismatches.append(f"Future BOS/CHoCH leaked at cut={cut}: {brk}")
 
         # 3. 蜡烛形态在追加极端未来 K 线后无前视变化
         ext_tail_len = len(ext_corrupted) - cut
@@ -295,6 +309,7 @@ def run_causal_replay_audit(
             "tested_zones",
             "candlestick_patterns",
             "smc_structures",
+            "tv_indicators_and_smc",
             "conformal_forecast",
             "pit_rescaling",
             "triple_barrier_decision",
@@ -774,6 +789,41 @@ def _suspended_after(cut_day: str, next_day: str, bench_days: list[str], market:
     return False
 
 
+def _build_equity_curve(
+    all_trades: list[dict[str, Any]],
+    bars: list[dict[str, Any]],
+    start_idx: int,
+) -> list[dict[str, Any]]:
+    """构造供 Strategy Tester 可视化的净值曲线、水下回撤与同期买入持有对照（起点=100.0）。"""
+    if not bars or start_idx >= len(bars):
+        return []
+    start_close = float(bars[start_idx]["close"])
+    close_by_day = {str(b["day"]): float(b["close"]) for b in bars}
+    curve: list[dict[str, Any]] = [
+        {"day": str(bars[start_idx]["day"]), "equity": 100.0, "drawdown_pct": 0.0, "bh_equity": 100.0, "trade_idx": None}
+    ]
+    eq = 100.0
+    peak = 100.0
+    for idx, tr in enumerate(all_trades):
+        r = float(tr.get("net_return") or 0.0)
+        eq *= max(0.01, 1.0 + r)
+        peak = max(peak, eq)
+        dd = (eq / peak - 1.0) * 100.0 if peak > 0 else 0.0
+        exit_d = str(tr.get("exit_day") or "")
+        c_val = close_by_day.get(exit_d, start_close)
+        bh_eq = (c_val / start_close * 100.0) if start_close > 0 else 100.0
+        curve.append(
+            {
+                "day": exit_d,
+                "equity": round(eq, 2),
+                "drawdown_pct": round(dd, 2),
+                "bh_equity": round(bh_eq, 2),
+                "trade_idx": idx,
+            }
+        )
+    return curve
+
+
 def run_plan_backtest(
     bundle: dict[str, Any],
     request: dict[str, Any],
@@ -966,6 +1016,23 @@ def run_plan_backtest(
         "veto_reason_counts": dict(sorted(veto_counts.items(), key=lambda kv: -kv[1])),
         **_decision_diagnostics(decision_rows, horizon_bars, step),
         "sample_trades": all_trades[-3:],
+        "all_trades": [
+            {
+                "signal_day": str(tr.get("signal_day") or ""),
+                "entry_day": str(tr.get("entry_day") or ""),
+                "exit_day": str(tr.get("exit_day") or ""),
+                "entry_price": tr.get("entry_price"),
+                "exit_price": tr.get("exit_price"),
+                "outcome": str(tr.get("outcome") or ""),
+                "net_return_pct": round(float(tr.get("net_return") or 0.0) * 100.0, 2),
+                "holding_bars": int(tr.get("holding_bars") or 0),
+                "action": str(tr.get("action") or ""),
+                "plan_stop_loss": tr.get("plan_stop_loss"),
+                "plan_take_profit_1": tr.get("plan_take_profit_1"),
+            }
+            for tr in all_trades
+        ],
+        "equity_curve": _build_equity_curve(all_trades, bars, start),
         "sample_size_warning": (
             f"成交仅 {total} 笔（少于 30），胜率/夏普等统计量置信度很低，仅供参考" if total < 30 else None
         ),

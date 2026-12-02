@@ -20,12 +20,12 @@
 
 ### 它能做什么
 
-- **三市场覆盖**：A 股（沪深北个股、ETF、指数）、港股、美股，自动配对大盘基准（沪深300 / 恒生指数 / SPY），先看大盘、再看个股。
-- **K 线数学结构识别**：因果拐点、轨道拟合、主+备选 ABC 浪型与推动 5 浪、8 类标准情景、蜡烛 / 双底双顶 / RSI 背离、SMC（FVG / 订单块 / BOS）、成交分布（Volume Profile）。
+- **三市场覆盖**：A 股（沪深北个股、ETF、指数）、港股、美股，自动配对大盘基准（沪深300 / 恒生指数 / SPY），先看大盘、再看个股；支持 `--compare` 跨标的归一化叠加对比。
+- **全套看盘指标与数学结构**：因果拐点、轨道拟合、主+备选 ABC 浪型与推动 5 浪、8 类标准情景、多次测试价区、蜡烛 / 双底双顶 / MACD·OBV·RSI 背离 / Inside Bar·NR4·NR7；补齐 OBV / MFI / CMF / KDJ / CCI / Will%R / Keltner / TTM Squeeze / 因果一目均衡表 / 自动锚定 AVWAP / 周月枢轴点与 `1D/1W/1M` 多周期技术条件矩阵；高级 SMC（FVG / 订单块 / BOS / CHoCH / EQH·EQL 流动性池 / 溢折价区与 OTE）与成交分布（Volume Profile / VPVR）。
 - **三重屏障风控计划**：入场区、止损、TP1/TP2、移动保本、持仓防守，给了账户净值就按单笔风险比例算股数；大盘极弱时一票否决做多。
-- **15 日正常波动范围**：以最新收盘价为中心的 50% / 80% 区间，只描述波动幅度、不判断方向，附样本外覆盖率与独立样本数。
-- **无前视回测**：每个历史决策日只用当日及之前的数据重跑线上同一条流水线；成交胜率附 Wilson 95% 区间与样本量。
-- **同源产物**：`*_result.json`（稳定契约）、1920×1160 PNG 结构图、离线交互 HTML 看板与中文 Markdown 报告出自同一份计算结果；`lint_response.py` 拦截助手回复里编造的价格和概率话术。
+- **15 日正常波动范围与无前视回测**：以最新收盘价为中心的 50% / 80% 波动范围（只描述幅度，不含方向，附样本外覆盖率与独立样本数）；每个历史决策日只用当日及之前的数据重跑线上同一条流水线，生成逐笔交易、资金/回撤曲线与 Wilson 95% 区间。
+- **100+ 股票池批量扫描与条件告警**：`scan_watchlist.py` 同市场共享大盘基准缓存、防限流并发扫描，产出 Screener 表与 2×2 四宫格离线工作台 HTML；`check_alerts.py` 导出关键突破/止损/TP1/保本规则并按已收盘真实行情巡检。
+- **同源产物（零 CDN · Cloudflare Worker 友好）**：`*_result.json`（稳定契约 ≤ 80 KB）、1920×1160 PNG 结构图、TradingView 风格离线交互 HTML 终端（约 118 KB gzip，远低于 Cloudflare Worker 1 MB 上限）与中文 Markdown 报告出自同一份计算结果；`lint_response.py` 拦截助手回复里编造的价格和概率话术。
 
 ### 能带来什么
 
@@ -288,26 +288,44 @@ uv run --directory kline-structure-chart python scripts/analyze_and_forecast.py 
 
 ## 4. 在 AI 助手里使用
 
-直接用自然语言提问即可，名称、拼音、代码都可以：
+装好技能后，直接用自然语言提问即可，名称、拼音、代码都可以；下面四类高频提示词可以直接复制发给 Claude Code、Codex、Cursor、Gemini CLI 等助手：
 
-- "帮我分析一下中际旭创的 K 线结构和支撑压力。"
-- "腾讯 00700.HK 未来两周大概的波动区间是多少？带上历史回测。"
-- "NVDA 现在的风控计划是什么？我的账户 10 万美元，单笔最多亏 1%。"
+### 4.1 常用对话模板（直接复制使用）
+
+- **① 单股结构 + 仓位 + 无前视回测**：
+  > "帮我分析一下中际旭创的 K 线结构、SMC 订单块、TTM Squeeze 和支撑压力，我的账户 50 万，单笔最多亏 1%，带上历史回测并给出离线看板路径。"
+- **② 跨标的强弱叠加对比（`+Compare`）**：
+  > "分析英伟达 NVDA.US 的 K 线结构与 15 日正常波动范围，并在看板里叠加对比 AMD.US 的归一化走势，带上 Strategy Tester 回测。"
+- **③ 100+ 股票池批量扫描与筛选（Watchlist 工作台）**：
+  > "帮我批量扫描我这份自选股清单（或直接贴入代码：`600519.SH, 300308.SZ, 00700.HK, NVDA.US, ...`），按规则分和相对大盘强弱排序，标出 TTM Squeeze 压缩中且未被风控否决的标的，生成 2×2 离线工作台 HTML。"
+- **④ 关键价位条件告警导出与收盘巡检**：
+  > "根据刚才的分析结果（或股票池扫描结果）导出突破、跌破、止损、TP1 和 +0.90R 保本的条件告警清单，并按最新已收盘真实行情核验今天有没有触发。"
+
+其他常用问法：
+- "腾讯 00700.HK 未来两周大概的波动区间是多少？看看 1D/1W/1M 多周期技术条件和历史回测。"
 - "看看上证指数和创业板指现在的结构。"
 
 助手按技能里的规则工作：
 
 1. 只说了名称时，先用 `scripts/resolve_symbol.py` 通过腾讯证券搜索查代码；匹配到多个证券（比如"腾讯"）时会请你选择，不会凭记忆猜。
-2. 按问题类型选择参数并运行脚本（比如给了账户净值才计算股数，问回测才加 `--backtest`）。
+2. 按问题类型自动路由脚本与参数（单股走 `analyze_and_forecast.py`，对比加 `--compare`，回测加 `--backtest`，批量股票池走 `scan_watchlist.py`，告警导出/巡检走 `check_alerts.py`）。
 3. 先检查数据质量：`UNAVAILABLE` 不给任何价位；`PARTIAL` 把告警放在回答最前面。
-4. 以生成的 `*_report.md` 为骨架回答，顺序为：大盘 → 未来正常波动范围 → 风控计划 → 结构与条件推演 → 回测 → 文件路径 → 免责声明。报告中的数字不得改动。
-5. 风控否决了做多时，否决原因放在最前面。不会给出"上涨概率"之类的数字。
+4. 以生成的 `*_report.md` 为骨架回答，顺序为：大盘 → 未来正常波动范围 → 风控计划 → 结构与条件推演 → 回测 → 文件路径 → 免责声明。报告中的数字不得改动，所有输出经 `lint_response.py` 校验。
+5. 风控否决了做多时，否决原因放在最前面。不会给出"上涨概率"或"强烈买入"之类的表述。
 
-完整示例（真实行情生成的报告、图和标准回复）见 [examples/](examples/README.md)。
+### 4.2 双击打开离线交互终端怎么用
+
+助手生成的 `*_dashboard.html` 与 `watchlist_workbench.html` 均为零外部 CDN 单文件 HTML，双击即可在浏览器离线打开：
+
+- **周期与坐标**：顶栏一键切换 `1D / 1W / 1M`、实体/空心/Heikin-Ashi K 线、线性/`Log`/`%` 坐标与深浅主题；滚轮缩放、拖拽平移、拖 Y 轴拉伸、双击复位。
+- **多副图与画线**：最多同时叠加 3 个副图（Vol / MACD / RSI / KDJ / ADX / OBV / CMF / MFI / Squeeze）；左侧画线栏支持 `Shift+拖拽` 测距尺、趋势线、水平线、矩形、斐波那契、点击锚定 AVWAP、固定区间 FRVP，以及可拖拽的多空仓位测算器（与下方 If-Then 净盈亏比双向联动）。
+- **逐根回放与 Strategy Tester**：支持 Bar Replay 逐根 K 线推演与 5 节点历史快照；底部标签页可查看 `1D/1W/1M` 客观技术条件矩阵与带 `--backtest` 时的资金/回撤曲线和逐笔成交跳转。
+
+完整示例（真实行情生成的报告、图、升级版看板、股票池工作台和标准回复）见 [examples/](examples/README.md)。
 
 小提示：
 
-- 想看回测就说"带回测"。
+- 想看回测和 Strategy Tester 资金曲线，就说"带回测"。
 - 想要建议股数，就告诉它账户净值和单笔风险比例。
 - 基本面、新闻、财报不在本技能范围内。
 
@@ -340,6 +358,7 @@ uv run --directory kline-structure-chart python scripts/analyze_and_forecast.py 
 | `--ipo-no-limit` | 标记上市前 5 个交易日、不设涨跌幅的新股 |
 | `--color-scheme` | `auto` / `cn_red_up` / `us_green_up`。默认 A 股和港股红涨绿跌，美股绿涨红跌 |
 | `--benchmark` | 替换默认大盘基准 |
+| `--compare` | 可选叠加第二个标的的归一化对比曲线（TradingView `+Compare` 视图） |
 | `--backtest`、`--backtest-step` | 生成历史计划回放回测；`--backtest-step` 设为大于 1 可以加快速度 |
 | `--input`、`--offline` | 使用本地真实行情文件，并且不联网（见 5.2） |
 
@@ -374,6 +393,31 @@ uv run --directory kline-structure-chart python scripts/resolve_symbol.py 茅台
 
 环境有问题时运行 `scripts/doctor.py`（见 3.5 节），加 `--offline` 可跳过数据源连通检查。
 
+### 5.4 100+ 股票池批量扫描与条件告警巡检
+
+**批量扫描股票池**（同市场自动共享大盘基准与 VIX 缓存，支持逗号列表或每行一个代码的文本文件）：
+
+```bash
+uv run --directory kline-structure-chart python scripts/scan_watchlist.py \
+  --symbols 600519.SH,300308.SZ,00700.HK,NVDA.US \
+  --output-dir artifacts/watchlist --max-workers 4 --delay-ms 150
+```
+
+- 扫描 100+ 只股票时，把代码写入文本文件（支持 `#` 注释），改传 `--symbols-file /path/to/watchlist.txt`。
+- 产出写入目标目录：`watchlist_screener.json`、`watchlist_screener.md`（汇总排序表）与 `watchlist_workbench.html`（离线筛选器 + 2×2 四宫格对比工作台）。加 `--render-charts` 可同时为每只标的生成完整单股看板和 PNG。
+
+**条件告警导出与收盘巡检**（只消费已收盘真实行情，自动剥离当日未收盘 K 线）：
+
+```bash
+# 从单股结果或批量扫描结果导出突破/跌破/止损/TP1/TP2/+0.90R保本/主级别价区失效规则
+uv run --directory kline-structure-chart python scripts/check_alerts.py \
+  --export --result artifacts/cn_stock/600519.SH_result.json --output artifacts/alerts/alerts.json
+
+# 按最新已收盘真实行情核验触发状态
+uv run --directory kline-structure-chart python scripts/check_alerts.py \
+  --check --alerts artifacts/alerts/alerts.json
+```
+
 ---
 
 ## 6. 输出文件
@@ -381,11 +425,11 @@ uv run --directory kline-structure-chart python scripts/resolve_symbol.py 茅台
 | 文件 | 内容 |
 | --- | --- |
 | `*_report.md` | 中文分析报告，依次为：数据说明、风控否决、结论、大盘、未来正常波动范围、风控计划、结构与条件推演（含多次测试价区）、形态证据、回测、文件路径、免责声明。数字全部取自 `*_result.json` |
-| `*_result.json` | v6 稳定契约（通过 `assets/analysis.schema.json` 全量校验） |
-| `*_chart_data.json` | K 线序列、回放快照等渲染数据；不是稳定接口 |
+| `*_result.json` | v6 稳定契约（≤ 80 KB，通过 `assets/analysis.schema.json` 全量校验） |
+| `*_chart_data.json` | K 线序列（含 `1D/1W/1M` 扩展指标、除权除息 `D/S` 事件、可选对比曲线、回测资金曲线、回放快照等渲染数据）；不是稳定接口 |
 | `*_preview.png` | 1920×1160 结构推演图；数据有问题时带红色告警和水印 |
-| `*_dashboard.html` | 离线交互看板：9 个图层开关（含多次测试价区，可切换主次级别）、悬停查看数值、相对强弱视图、历史回放滑块、导出 PNG |
-| `*_backtest.json` | 历史计划回放回测与无前视审计（传 `--backtest` 时生成） |
+| `*_dashboard.html` | TradingView 风格零 CDN 离线交互终端（约 118 KB gzip，可直接部署到 Cloudflare Worker）：`1D/1W/1M` 周期与实体/空心/Heikin-Ashi K 线、线性/Log/% 坐标、滚轮缩放拖拽、最多 3 个叠加副图（Vol/MACD/RSI/KDJ/ADX/OBV/CMF/MFI/Squeeze）、右侧 VPVR 成交分布、全套结构与高级 SMC 图层、左侧画线与可拖拽多空仓位工具、Bar Replay 逐根回放、底部多周期条件矩阵与 Strategy Tester 资金曲线 |
+| `*_backtest.json` | 历史计划回放回测（含逐笔交易 `all_trades` 与资金/回撤曲线 `equity_curve`）及无前视审计（传 `--backtest` 时生成） |
 
 命令行的标准输出是一个 JSON 信封，失败时退出码区分错误类型：
 
