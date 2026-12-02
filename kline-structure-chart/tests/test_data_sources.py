@@ -19,6 +19,44 @@ UTC = timezone.utc
 NOW = datetime(2026, 10, 16, 12, 0, tzinfo=UTC)  # 录制数据最后一根为 2026-10-15，均已收盘
 
 
+@pytest.mark.parametrize("lagged", [True, False])
+def test_benchmark_close_freshness_is_reported_and_gates_new_longs(
+    replay_recorded, monkeypatch, tmp_path: Path, lagged: bool
+) -> None:
+    from conftest import load_v6
+    from lint_response import lint_agent_response
+
+    if lagged:
+        recorded_fetch = data_gateway.fetch_sina_daily_bars
+
+        def fetch(code: str, datalen: int = 450) -> list[dict]:
+            rows = recorded_fetch(code, datalen)
+            return rows[:-1] if code == "sh000300" else rows
+
+        monkeypatch.setattr(data_gateway, "fetch_sina_daily_bars", fetch)
+
+    report = run_pipeline(
+        {"market": "CN", "symbol": "600519.SH", "asset_type": "equity", "as_of": "2026-10-15"},
+        output_dir=tmp_path,
+    )
+    result, _ = load_v6(report)
+    benchmark = result["market_context"]
+    expected_day = "2026-10-14" if lagged else "2026-10-15"
+    assert result["meta"]["as_of"] == "2026-10-15"
+    assert benchmark["benchmark_as_of"] == benchmark["relative_strength_as_of"] == expected_day
+    assert benchmark["benchmark_lag_sessions"] == int(lagged)
+    assert result["quality"]["status"] == "OK"
+    codes = result["verdict"]["veto_codes"]
+    assert ("BENCHMARK_STALE" in codes) == lagged
+    if lagged:
+        assert "BENCHMARK_WEAK" not in codes
+        assert result["plan"]["long"]["position_sizing"]["recommended_shares"] is None
+        md = Path(report["rendered_paths"]["report_md"]).read_text(encoding="utf-8")
+        digest = next(line for line in md.splitlines() if "直出摘要" in line)
+        assert all(word in digest for word in ("基准待同日确认", "2026-10-14", "相对强弱截至"))
+        assert any("基准时效" in e for e in lint_agent_response("风控否决。仅供研究参考，不构成投资建议。", result))
+
+
 # ---------------------------------------------------------------------------
 # 录制真实行情回放（不访问网络）
 # ---------------------------------------------------------------------------

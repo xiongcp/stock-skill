@@ -83,6 +83,9 @@
         "regime_score": { "type": ["number", "null"], "x-stability": "stable" },
         "relative_strength_vs_index": { "type": ["number", "null"], "x-stability": "stable" },
         "benchmark_missing": { "type": "boolean", "x-stability": "stable" },
+        "benchmark_as_of": { "type": ["string", "null"], "x-stability": "stable" },
+        "relative_strength_as_of": { "type": ["string", "null"], "x-stability": "stable" },
+        "benchmark_lag_sessions": { "type": ["integer", "null"], "minimum": 0, "x-stability": "stable" },
         "source": { "type": ["string", "null"], "x-stability": "stable" },
         "bench_ret1": { "type": ["number", "null"], "x-stability": "experimental" },
         "bench_ret5": { "type": ["number", "null"], "x-stability": "experimental" },
@@ -204,7 +207,16 @@
           "required": ["entry_zone", "stop_loss_barrier", "take_profit_1", "take_profit_2", "time_barrier_bars", "risk_reward_ratio", "breakeven_ratchet", "market_microstructure", "position_sizing"]
         },
         "holder_defense": { "type": "object", "x-stability": "stable" },
-        "short": { "type": "object", "x-stability": "stable" }
+        "short": { "type": "object", "x-stability": "stable" },
+        "next_session_limits": {
+          "type": ["object", "null"], "x-stability": "stable",
+          "required": ["day", "lower_price", "upper_price"],
+          "properties": {
+            "day": { "type": "string", "x-stability": "stable" },
+            "lower_price": { "type": "number", "x-stability": "stable" },
+            "upper_price": { "type": "number", "x-stability": "stable" }
+          }
+        }
       }
     },
     "volatility_range": {

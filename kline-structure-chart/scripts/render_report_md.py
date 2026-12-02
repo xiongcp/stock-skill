@@ -203,9 +203,13 @@ def render_report_markdown(
     plan_zone_label = "观察区（风控已否决）" if verdict.get("risk_veto") else "入场区"
     mr_adj = (verdict.get("rule_detail") or {}).get("regime_adjustment") or {}
     mr_note = f"{mr_adj['note_cn']}。" if mr_adj.get("applied") else ""
+    bench_date = f"基准截至 {bench['benchmark_as_of']}。" if bench.get("benchmark_as_of") else ""
+    rs_date = f"相对强弱截至 {bench['relative_strength_as_of']}。" if bench.get("relative_strength_as_of") else ""
+    bench_scope = "（历史参考，待同日复核）" if bench.get("benchmark_lag_sessions") else ""
     flash_digest = (
         f"{partial_prefix}{veto_prefix}数据截至 {meta['as_of']}（数据源 {meta['data_source']}，{ADJUSTMENT_CN.get(meta.get('adjustment'), meta.get('adjustment'))}，质量 {quality['status']}）。"
-        f"基准 {bench['index_name']}（{bench['index_symbol']}）处于{bench['regime_label_cn']}（状态分 {bench['regime_score']:.1f}/100）。"
+        f"{bench_date}{rs_date}"
+        f"基准 {bench['index_name']}（{bench['index_symbol']}）{bench_scope}处于{bench['regime_label_cn']}（状态分 {bench['regime_score']:.1f}/100）。"
         f"最新收盘 {price(last_close)}，"
         f"未来 {vr['horizon_bars']} 日 80% 正常波动范围为 {price(vr['q10'][-1])} ~ {price(vr['q90'][-1])}（中枢 q50 = {price(vr['q50'][-1])}，只描述波动幅度，不含方向预测）；"
         f"三重屏障计划{plan_zone_label} {price(plan['entry_zone'][0])} ~ {price(plan['entry_zone'][1])}、止损 {price(plan['stop_loss_barrier'])}、"
@@ -239,6 +243,8 @@ def render_report_markdown(
     else:
         rs = float(bench["relative_strength_vs_index"])
         rs_text = "跑赢基准" if rs > 1 else ("跑输基准" if rs < 1 else "与基准持平")
+        if bench_date:
+            lines += [f"- {bench_date}{rs_date}{bench_scope}", ""]
         lines += [
             "| 基准 | 市场状态 | 状态分 | 近 20 日相对强弱 |",
             "| --- | --- | --- | --- |",
@@ -248,6 +254,8 @@ def render_report_markdown(
             "- 状态分低于 35 时风控会自动否决做多。",
             "",
         ]
+        if bench.get("bench_ret1") is not None and bench.get("bench_ret5") is not None:
+            lines += [f"- 基准收盘近 1 日 {bench['bench_ret1']:+.2%}，近 5 日 {bench['bench_ret5']:+.2%}。", ""]
 
     bench_dec = int(((result.get("quotable_prices") or {}).get("benchmark") or {}).get("price_decimals") or decimals)
     lines += _market_layer_lines(ctx, bench_dec, "个股" if asset_type == "equity" else "标的")
@@ -304,6 +312,14 @@ def render_report_markdown(
         f"| {plan['time_barrier_bars']} 根 K 线 | {plan['risk_reward_ratio']:.2f} |",
         "",
     ]
+    next_limits = plan_all.get("next_session_limits")
+    if next_limits:
+        lines.append(
+            f"- {next_limits['day']} 可达价域参考为 {price(next_limits['lower_price'])} ~ {price(next_limits['upper_price'])}。"
+            "交易所另有除权参考价或制度调整时，以当日公布值为准。"
+        )
+    if asset_type != "index":
+        lines.append("- 新仓回测按次日开盘成交。开盘超出计划区间或开在适用的涨停价时，按未成交处理。")
     limit = rules.get("daily_price_limit_pct")
     rule_bits = [
         SETTLEMENT_CN.get(rules["settlement"], f"交收 {rules['settlement']}"),
@@ -414,7 +430,8 @@ def render_report_markdown(
     if contested:
         items = "；".join(f"{price(c['price'])}（{'/'.join(c['sources'])}）" for c in contested)
         lines += [
-            f"- 现价 {sc['min_trigger_distance_atr']} 个 ATR 以内正在争夺的价位：{items}。这些价位落在日常波动范围内，不作触发条件。"
+            f"- 现价 {sc['min_trigger_distance_atr']} 个 ATR 以内正在争夺的价位：{items}。这些价位只描述结构争夺。"
+            "已有仓位的减仓与止损条件见第 4 节持仓防守计划。"
         ]
     counts = [wc for wc in (st.get("wave_counts") or []) if wc.get("role") == "主计数"] or (st.get("wave_counts") or [])[:1]
     if counts:
@@ -539,6 +556,7 @@ def render_report_markdown(
         if veto_counts:
             veto_cn = {
                 "BENCHMARK_MISSING": "缺少大盘基准",
+                "BENCHMARK_STALE": "基准待同日确认",
                 "BENCHMARK_WEAK": "大盘偏弱",
                 "EXTREME_REGIME_OR_TAIL_RISK": "市场状态极弱或尾部风险过高",
                 "INSUFFICIENT_EDGE_SCORE": "多周期规则分偏低",

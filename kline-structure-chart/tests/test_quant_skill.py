@@ -1327,6 +1327,15 @@ def test_o3_report_md_shows_wave_counts_defense_and_short_plans(replay_recorded,
 # ---------------------------------------------------------------------------
 
 
+def test_c_wave_invalidation_does_not_round_negative_real_wave_to_one_tick() -> None:
+    from scenarios import _c_wave_invalidation
+
+    # 新浪光迅科技 2026-11-30 截面，归档报告的备选下跌 ABC。
+    assert _c_wave_invalidation(95.76, 0.0803, "down", 201.52, 277.81 - 151.68) is None
+    # 同截面的另一条备选下跌 ABC，其公式失效位为正。
+    assert _c_wave_invalidation(95.76, 0.0803, "down", 111.52, 149.36 - 86.22) == 9.36
+
+
 @pytest.mark.slow
 def test_o3_20_multi_scenario_engine_diversity_active_trigger_and_impulse_rules(replay_recorded) -> None:
     from scenarios import PLAYBOOK_BY_ID, SCENARIO_PLAYBOOK, detect_impulse_wave

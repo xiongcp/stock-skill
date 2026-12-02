@@ -129,6 +129,9 @@ def build_result(report: dict[str, Any], files: dict[str, str]) -> dict[str, Any
             "regime_score": mb.get("regime_score"),
             "relative_strength_vs_index": mb.get("relative_strength_vs_index"),
             "benchmark_missing": bool(mb.get("benchmark_missing")),
+            "benchmark_as_of": mb.get("benchmark_as_of"),
+            "relative_strength_as_of": mb.get("relative_strength_as_of"),
+            "benchmark_lag_sessions": mb.get("benchmark_lag_sessions"),
             "source": mb.get("source"),
             "bench_ret1": mb.get("bench_ret1"),
             "bench_ret5": mb.get("bench_ret5"),
@@ -168,6 +171,7 @@ def build_result(report: dict[str, Any], files: dict[str, str]) -> dict[str, Any
             "long": {k: v for k, v in tb.items() if k not in ("holder_defense_plan", "short_plan")},
             "holder_defense": tb["holder_defense_plan"],
             "short": tb["short_plan"],
+            "next_session_limits": report.get("next_session_limits"),
         },
         "volatility_range": {
             "method": fp.get("method"),

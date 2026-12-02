@@ -18,6 +18,9 @@ from market_rules import (
     DEFAULT_BENCHMARKS,
     STALE_SESSIONS_VETO_THRESHOLD,
     STALE_SESSIONS_WARNING_THRESHOLD,
+    count_missing_trading_sessions,
+    daily_limit_prices,
+    get_daily_price_limit_pct,
     get_market_microstructure_rules,
     is_delisting_instrument,
     price_decimals,
@@ -340,6 +343,11 @@ def analyze_bundle(
             "regime_label_cn": b_reg["label_cn"],
             "regime_score": b_reg["regime_score"],
             "relative_strength_vs_index": rs_val,
+            "benchmark_as_of": b_bars[-1]["day"],
+            "relative_strength_as_of": rs_series[-1]["day"] if rs_series else None,
+            "benchmark_lag_sessions": count_missing_trading_sessions(
+                b_bars[-1]["day"], completed[-1]["day"], inst["market"]
+            ),
             "rs_series": rs_series,
             "bench_ret1": b_ret1,
             "bench_ret5": b_ret5,
@@ -363,6 +371,9 @@ def analyze_bundle(
             "rs_series": [],
             "source": bundle.get("provenance", {}).get("source", "SELF_INDEX"),
             "benchmark_missing": not is_market_benchmark,
+            "benchmark_as_of": completed[-1]["day"] if is_market_benchmark else None,
+            "relative_strength_as_of": None,
+            "benchmark_lag_sessions": 0 if is_market_benchmark else None,
         }
 
     # 5. 五大策略池与多周期共振评分
@@ -469,6 +480,18 @@ def analyze_bundle(
             "promotion_status": "RESEARCH_CALIBRATION_WARMUP",
             "calendar_coverage": {"covered": True, "coverage_end": "2026-12-31", "estimated_dates": []},
         }
+    next_session_limits = None
+    if future_proj["horizon_dates"]:
+        next_day = future_proj["horizon_dates"][0]
+        limit = get_daily_price_limit_pct(
+            meta["market"], meta["asset_type"], meta["symbol"],
+            is_st=meta["is_st"], is_ipo_no_limit=is_ipo_no_limit, day_str=next_day, name=meta["name"],
+        )
+        if limit is not None:
+            # 已知次日除权的盘中截面已使用除权参考口径，其余截面按最近实际收盘估算。
+            reference = last_c if prov.get("intraday_ex_date_aligned") == next_day else completed[-1].get("raw_close", last_c)
+            upper, lower = daily_limit_prices(float(reference), limit, meta["market"], meta["asset_type"], next_day)
+            next_session_limits = {"day": next_day, "upper_price": upper, "lower_price": lower}
 
     # 8. 导出用于交互式 HTML 看板的完整时间序列（按品种最小价位保留小数，避免 ETF 0.001 价位被截成 2 位小数）
     p_dec = price_decimals(float(last_c), inst["market"], inst["asset_type"], view[-1]["day"])
@@ -565,6 +588,7 @@ def analyze_bundle(
         "multi_timeframe_score": mtf_score,
         "meta_labeling_decision": meta_decision,
         "triple_barrier_plan": tb_plan,
+        "next_session_limits": next_session_limits,
         "rule_scenarios": projections,
         "future_projection_15d": future_proj,
         "debate_and_veto": debate,
@@ -636,6 +660,12 @@ def analyze_bundle(
         report["quality"]["notes"].append(
             f"数据只到 {completed[-1]['day']}：最近已收盘的交易日 {missing_session} 的日线数据源尚未提供（或标的停牌），"
             "本次分析不含该日行情，可稍后重跑"
+        )
+    if benchmark_info["benchmark_lag_sessions"]:
+        report["quality"]["notes"].append(
+            f"基准待同日确认：{benchmark_info['index_name']}日线截至 {benchmark_info['benchmark_as_of']}，"
+            f"比标的已收盘日线少 {benchmark_info['benchmark_lag_sessions']} 个交易日。"
+            "该基准的状态分仅供历史参考，待同日行情入库后重跑。"
         )
     # 回放快照沿用整份 provenance，只披露截至本次最后一根已收盘K线的剔除日期
     placeholders = {

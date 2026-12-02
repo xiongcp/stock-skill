@@ -109,6 +109,7 @@ class AnalysisReport(TypedDict, total=False):
     multi_timeframe_score: dict[str, Any]
     meta_labeling_decision: dict[str, Any]
     triple_barrier_plan: dict[str, Any]
+    next_session_limits: dict[str, Any] | None
     rule_scenarios: dict[str, Any]
     future_projection_15d: dict[str, Any]
     debate_and_veto: dict[str, Any]

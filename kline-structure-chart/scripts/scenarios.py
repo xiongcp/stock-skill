@@ -57,7 +57,7 @@ SCENARIO_PLAYBOOK: tuple[dict[str, str], ...] = (
         "name": "C 浪末端反转",
         "precondition": "C 浪达到 1.0×A 附近，且出现背离或反转形态",
         "target_source": "B 浪终点",
-        "invalidation": "C 浪继续创新低超过 1.618×A",
+        "invalidation": "C 浪继续创新低超过 1.618×A。公式价无效时，失效价留空并披露原因",
     },
     {
         "id": "OVERSOLD_BOUNCE",
@@ -90,6 +90,14 @@ def _money(val: float | Decimal, decimals: int | None = None) -> float:
 
 def _fmt(val: float, decimals: int = 2) -> str:
     return f"{float(val):.{decimals}f}"
+
+
+def _c_wave_invalidation(ref: float, atr: float, direction: str, b_end: float, a_span: float) -> float | None:
+    if direction == "down":
+        level = _money(min(b_end - 1.618 * a_span, ref * (1.0 - 0.5 * atr)))
+    else:
+        level = _money(max(b_end + 1.618 * a_span, ref * (1.0 + 0.5 * atr)))
+    return level if level > 0.0 else None
 
 
 def detect_impulse_wave(
@@ -690,11 +698,15 @@ def build_scenarios(
         if strict_6 or (0.65 <= c_ratio <= 1.75):
             rev_dir = "BULLISH" if c_dir == "down" else "BEARISH"
             exh_desc = "出现企稳/反转K线" if rev_bar else f"RSI14={rsi_now:.1f} 进入动能衰竭区"
-            lvl_1618 = (
-                _money(min(b_end_p - 1.618 * a_span, ref * (1.0 - 0.5 * atr)))
-                if c_dir == "down"
-                else _money(max(b_end_p + 1.618 * a_span, ref * (1.0 + 0.5 * atr)))
-            )
+            lvl_1618 = _c_wave_invalidation(ref, atr, c_dir, b_end_p, a_span)
+            if lvl_1618 is not None and lvl_1618 < rp(0.0):
+                lvl_1618 = None
+            if lvl_1618 is None:
+                invalidation = "1.618×A 测算未得到有效失效价"
+            elif c_dir == "down":
+                invalidation = f"C 浪继续创新低超过 1.618×A（跌破 {fp(lvl_1618)}）"
+            else:
+                invalidation = f"C 浪继续创新高超过 1.618×A（站上 {fp(lvl_1618)}）"
             tgt_6 = (
                 _money(max(b_end_p, ref * (1.0 + 0.8 * atr)))
                 if rev_dir == "BULLISH"
@@ -729,11 +741,7 @@ def build_scenarios(
                     target_price=tgt_6,
                     target_source_detail=f"B 浪终点 {fp(tgt_6)} ({c_cand['b_end']['day'][5:]})",
                     invalidation_price=lvl_1618,
-                    invalidation_text=(
-                        f"C 浪继续创新低超过 1.618×A（跌破 {fp(lvl_1618)}）"
-                        if c_dir == "down"
-                        else f"C 浪继续创新高超过 1.618×A（站上 {fp(lvl_1618)}）"
-                    ),
+                    invalidation_text=invalidation,
                     already_active=bool(strict_6 and rev_bar and abs(c_ratio - 1.0) <= 0.12),
                 )
             )
