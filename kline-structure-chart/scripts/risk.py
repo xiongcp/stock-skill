@@ -301,6 +301,12 @@ def compute_triple_barrier_plan(
     if benchmark_info.get("benchmark_missing"):
         veto_codes.append("BENCHMARK_MISSING")
         veto_reasons.append("缺少大盘基准行情，无法执行先大盘、后个股检查，禁止给出做多确认")
+    elif benchmark_info.get("benchmark_lag_sessions"):
+        veto_codes.append("BENCHMARK_STALE")
+        veto_reasons.append(
+            f"基准待同日确认（基准截至 {benchmark_info['benchmark_as_of']}，标的截至 {last_bar['day']}），"
+            "暂停新增做多确认"
+        )
     elif _num_or(benchmark_info, "regime_score", 50.0) < 35.0:
         veto_codes.append("BENCHMARK_WEAK")
         veto_reasons.append(f"大盘环境评分偏弱 ({benchmark_info.get('regime_score')}<35)，压降个股做多评级")

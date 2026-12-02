@@ -78,7 +78,7 @@
 | `verdict.setup_type` / `setup_label_cn` | 计划类型 | `RIGHT_SIDE_BREAKOUT` 右侧顺势突破确认、`LEFT_SIDE_PULLBACK` 左侧支撑回踩观察、`WAIT_CONFIRMATION` 等待确认（标签有"区间观察/等待右侧收盘突破""冲高回落/假阳线待右侧二次确认"两种） | 否 | stable | 原文转述中文标签 |
 | `verdict.risk_veto` | 风控否决开关 | 布尔 | 否 | stable | `true` 时置顶，不给做多建议 |
 | `verdict.veto_reasons` | 否决原因文本（大盘状态分 < 35、扣费后净盈亏比 < 1.20、收盘在结构下轨下方、突破缺量、计划几何不合法等） | 文本数组 | 否（可为空数组） | stable | 否决时置顶逐条转述 |
-| `verdict.veto_codes` | 与原因一一对应的稳定编码：`BENCHMARK_MISSING`、`BENCHMARK_WEAK`、`RR_INSUFFICIENT`、`BELOW_LOWER_RAIL`、`BREAKOUT_LOW_VOLUME`、`PLAN_GEOMETRY_INVALID`（止损不低于入场区下沿或 TP1 不高于入场区上沿）、`DELISTING_RISK`（简称显示退市整理期或已终止上市）、`STALE_OR_DELISTED`（最新日线落后基准超过 5 个交易日） | 枚举数组（可能新增取值） | 否（可为空数组） | stable | 编码不需要对外说 |
+| `verdict.veto_codes` | 与原因一一对应的稳定编码：`BENCHMARK_MISSING`、`BENCHMARK_STALE`（基准未覆盖标的末日）、`BENCHMARK_WEAK`、`RR_INSUFFICIENT`、`BELOW_LOWER_RAIL`、`BREAKOUT_LOW_VOLUME`、`PLAN_GEOMETRY_INVALID`（止损不低于入场区下沿或 TP1 不高于入场区上沿）、`DELISTING_RISK`（简称显示退市整理期或已终止上市）、`STALE_OR_DELISTED`（最新日线落后基准超过 5 个交易日） | 枚举数组（可能新增取值） | 否（可为空数组） | stable | 编码不需要对外说 |
 | `verdict.rule_score` | 四组各 25 分的确定性规则加权分；均值回归体制（`rule_detail.regime_adjustment.applied = true`）下为反转调整后的分数，不再等于四组之和 | 0~100 | 否 | stable | "规则分 X / 100，不是胜率或概率"；体制调整时同时转述 `regime_adjustment.note_cn` |
 | `verdict.rating` / `rating_cn` | `BULLISH_RESONANCE` 多周期多头共振 / `BEARISH_PRESSURE` 多周期空头承压 / `NEUTRAL_WATCH` 多空分歧；均值回归体制下 `rating_cn` 改为"均值回归体制评分偏多/偏空/中性" | 枚举 | 否 | stable | 用中文标签 |
 | `verdict.headline_cn` | 一句话结论 | 文本 | 否 | stable | 原文引用 |
@@ -92,11 +92,13 @@
 
 | 字段 | 含义 | 取值 / 单位 | 可否为空 | 稳定级别 | 对外怎么说 |
 | --- | --- | --- | --- | --- | --- |
-| `market_context.index_symbol` / `index_name` | 对比基准（A 股沪深300、港股恒生指数、美股 SPY） | 字符串 | 是（缺基准时） | stable | — |
+| `market_context.index_symbol` / `index_name` | 对比基准（A 股沪深300、创业板指或科创50，港股恒生指数，美股 SPY，可指定基准） | 字符串 | 是（缺基准时） | stable | — |
 | `market_context.regime` / `regime_label_cn` | 基准的市场状态，五类之一（见 `references/interpretation-guide.md` 第 6 节） | 枚举 | 是（缺基准时） | stable | 用中文标签 |
 | `market_context.regime_score` | 基准的状态分，由 ADX、EMA、DI 等规则加减得出 | 5~95，低于 35 风控否决做多 | 是（缺基准时） | stable | "状态分 X / 100"，**不是概率** |
 | `market_context.relative_strength_vs_index` | 近 20 日标的归一化走势与基准之比 | 比值，>1 跑赢、<1 跑输 | 是（缺基准时） | stable | "近 20 日跑赢/跑输基准" |
 | `market_context.benchmark_missing` | 本地文件输入缺基准时为 `true` | 布尔 | 否 | stable | 缺基准时说明质量为 `PARTIAL` |
+| `market_context.benchmark_as_of` / `relative_strength_as_of` | 用于基准状态分的末根已收盘 K 线日期、用于相对强弱的最后一个共同交易日 | 日期 | 是（无基准或无相对强弱样本） | stable | 分别给出截止日 |
+| `market_context.benchmark_lag_sessions` | 基准末日落后标的末日的交易日数，缺基准时为 `null`。大于 0 时使用 `BENCHMARK_STALE` 暂停新增做多确认，基准状态分仅供参考 | 交易日数 | 是 | stable | 基准待同日确认 |
 | `market_context.source` | 基准数据来源 | 字符串 | 是 | stable | — |
 | `market_context.bench_ret1` / `bench_ret5` | 基准近 1 日、5 日涨跌幅 | 小数 | 是 | experimental | 追问时解释 |
 | `market_context.structure` | 基准指数的结构摘要（子字段见下表） | 对象 | 是（三种情形见下） | experimental | 先说大盘，再说个股；描述性，不参与评级、否决与计划价位 |
@@ -240,6 +242,7 @@
 | 字段 | 含义 | 取值 / 单位 | 可否为空 | 稳定级别 | 对外怎么说 |
 | --- | --- | --- | --- | --- | --- |
 | `plan.long` | 做多三重屏障计划，字段见下表 | 对象 | 否 | stable | 风控否决时入场区称"观察区" |
+| `plan.next_session_limits` | 有涨跌幅限制的品种，按最近已收盘日后的交易日制度和参考价计算，含 `day`、`lower_price`、`upper_price`。除权或制度调整以当日交易所公布值为准 | 对象 | 是（不适用时） | stable | 仅用于该交易日的可达价域 |
 | `plan.holder_defense` | 已持仓者的防守计划：`reduce_level`（收盘跌破减仓）、`exit_level`（盘中触及硬止损屏障离场）、`rebound_cap`（跌破后反抽上限）、`upside_recheck_level`、`downside_reference`（`price`、`source`）、`rules[]`（中文规则原文）、`note`（A 股 T+1 提示）、`applies_to`；指数为 `available = false` | 价格 / 文本 | 否 | stable | 用户说"已经持有"时转述 `rules`；不是卖出建议 |
 | `plan.short` | 破位做空计划，仅港股、美股的股票/ETF：`available`、`trigger`、`entry_zone`、`stop_loss_barrier`、`take_profit_1` / `take_profit_2`、`time_barrier_bars`、`risk_reward_ratio`（扣交易成本，**未计融券费**）、`invalidation`、`constraints`（卖空制度限制）、`warnings`（大盘偏强、盈亏比不足）；A 股与指数 `available = false` 并给出 `reason` | 价格 / 文本 | 否 | stable | 必须同时转述 `constraints` 与 `warnings`；不得给出报告里没有的做空点位 |
 

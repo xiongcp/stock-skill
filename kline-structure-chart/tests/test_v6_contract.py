@@ -95,6 +95,65 @@ V6_TOP = {
 FORBIDDEN_KEY_PARTS = ("probability", "frequency", "freq", "high_conviction", "judgment", "brier", "analogue")
 
 
+def test_response_lint_checks_next_session_price_range(replay_recorded, tmp_path: Path) -> None:
+    from lint_response import lint_agent_response
+
+    report = run_pipeline({"market": "CN", "symbol": "600519.SH", "asset_type": "equity",
+                           "as_of": "2026-10-15"}, output_dir=tmp_path)
+    result, _ = load_v6(report)
+    limits = result["plan"]["next_session_limits"]
+    assert limits["day"] == "2026-10-16"
+    assert limits["upper_price"] > result["structure"]["last_close"] > limits["lower_price"]
+    inside, outside = limits["upper_price"], limits["upper_price"] + 0.1
+    text = "风控否决。仅供研究参考，不构成投资建议。"
+    assert not lint_agent_response(f"{text} 次日观察价位 {inside:.2f}。", result)
+    assert any("次日可达价域" in e for e in lint_agent_response(f"{text} 次日观察价位 {inside:.2f}~{outside:.2f}。", result))
+    two_zones = f"{text} 明日冲高至 **`{inside - 1:.2f}~{inside:.2f}` 区间**或 **`{outside:.2f}~{outside + 1:.2f}` 缺口区**。"
+    assert any("次日可达价域" in e for e in lint_agent_response(two_zones, result))
+    assert not any("次日可达价域" in e for e in lint_agent_response(f"{text} 周内目标位 {outside:.2f}。", result))
+
+
+def test_session_reply_requires_confirmed_position_and_frozen_close_rule() -> None:
+    from lint_response import lint_agent_response
+
+    report = {"meta": {"symbol": "300604.SZ"}}
+    context = {
+        "symbol": "300604.SZ", "as_of": "2026-12-01T10:00:43+08:00",
+        "positions": [
+            {"confirmed_at": "2026-11-30T15:20:00+08:00", "shares": 300, "unit_cost": 251},
+            {"confirmed_at": "2026-12-01T10:00:43+08:00", "shares": 100, "unit_cost": 307},
+        ],
+        "fill": {"confirmed_at": "2026-12-01T10:00:43+08:00", "side": "卖出", "shares": 200},
+        "rules": [{"id": "093757", "published_at": "2026-12-01T09:57:00+08:00",
+                   "trigger": {"ends_at": "2026-12-01T10:00:00+08:00", "field": "close", "op": "<", "price": 225.50},
+                   "confirm": {"ends_at": "2026-12-01T10:05:00+08:00", "field": "close", "op": "<", "price": 228.30}}],
+        "bars": [
+            {"ends_at": "2026-12-01T10:00:00+08:00", "complete": True, "low": 223.33, "close": 226.19},
+            {"ends_at": "2026-12-01T10:05:00+08:00", "complete": True, "close": 228.32},
+        ],
+    }
+    text = ("- 已确认持仓（2026-12-01T10:00:43+08:00）100 股，单位成本 307 元。\n"
+            "- 已确认成交（2026-12-01T10:00:43+08:00）卖出 200 股，成交价未知，净现金未知，已实现盈亏未知。\n"
+            "- 盘中规则 093757 未触发。\n"
+            "仅供研究参考，不构成投资建议。")
+    assert lint_agent_response(text, report, session_context=context) == []
+    bad = text.replace("100 股，单位成本 307", "100 股，单位成本 272").replace("净现金未知", "净现金约 4.5 万元")
+    assert len(lint_agent_response(bad, report, session_context=context)) == 2
+    legacy = "- 持仓数量：100 股\n- 持仓单价：272.00 元/股\n仅供研究参考，不构成投资建议。"
+    assert any("持仓及成交字段" in error for error in lint_agent_response(legacy, report))
+    assert any("持仓及成交字段" in error for error in lint_agent_response(text + "\n" + legacy, report, session_context=context))
+    context["rules"][0]["trigger"]["field"] = "low"
+    assert lint_agent_response(text.replace("未触发", "等待确认"), report, session_context=context) == []
+
+
+@pytest.mark.parametrize("claim", ["基准情景（概率偏高）", "明天惯性冲高确定性最高"])
+def test_response_lint_rejects_unvalidated_scenario_ranking(claim: str) -> None:
+    from lint_response import lint_agent_response
+
+    errors = lint_agent_response(f"{claim}。以上不构成投资建议。", {})
+    assert any("未经校验的概率" in error for error in errors)
+
+
 def _walk_keys(obj, path="$"):
     if isinstance(obj, dict):
         for k, v in obj.items():

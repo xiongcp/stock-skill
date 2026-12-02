@@ -36,8 +36,8 @@
    - 结构层只在 `structure.compute_structure_layer` 计算一次。主流程把同一份结果交给 `analysis.py` 与 `render_structure_chart.py`；`render_html.py` 只读取 JSON。渲染层不得重算点位或篡改结论（`test_g02_*` 守护）。对外输出由 `scripts/contract_v6.py` 把内部报告投影为 `result.json`（稳定契约）与 `chart_data.json`（渲染数据），`report.md`、HTML 与 `lint_response.py` 只读这两份文件；PNG 直接接收同一份结构层结果。
 
 2. **先大盘、后个股（Market-First Hierarchy）**
-   - 分析个股或 ETF 前必须加载对应市场基准（A股 `000300.SH`，港股 `HSI.HK`，美股 `SPY.US`），计算 `market_context.regime_score` 与 `relative_strength_vs_index`。基准取不到时整次分析失败；本地文件输入缺少基准时，`quality.status = PARTIAL`。
-   - 大盘极弱（`regime_score < 35`）时，风控必须否决（`verdict.risk_veto = true`），禁止输出激进做多评级。
+   - 分析个股或 ETF 前先按 `market_rules.default_benchmark_for` 加载对应基准，计算 `market_context.regime_score` 与 `relative_strength_vs_index`。基准取不到时整次分析失败；本地文件输入缺少基准时，`quality.status = PARTIAL`。
+   - 基准末日落后标的时，以 `BENCHMARK_STALE` 暂停新增做多确认。基准已对齐且分数低于 35 时，使用 `BENCHMARK_WEAK` 否决做多。
 
 3. **严格因果性与零前视泄漏（Zero Lookahead Bias）**
    - 核平滑采用单边因果 Nadaraya-Watson；波段拐点同时记录 `day` 与 `confirmed_at_day`。
@@ -80,6 +80,7 @@ kline-structure-chart/
 │   ├── scenarios.py                  # 多情景引擎（8 类标准情景前提判定、推动5浪识别、2~5 个活跃情景筛选）
 │   ├── price_text.py                 # 价格文本识别与可引用价位收集
 │   ├── lint_response.py              # Agent 回复文本契约校验器（否决置顶、价格白名单、禁用术语与免责声明检查）
+│   ├── session_context.py            # 按回复时点核验用户确认持仓、实报成交与已完成分钟线条件
 │   ├── indicators.py                 # SMA/EMA/MACD/RSI/Stoch/ATR/ADX/Supertrend/BB/RVOL/VWAP + 量价因子
 │   ├── patterns.py                   # 因果核平滑、因果 ZigZag、蜡烛形态、双底/双顶/通道、RSI 背离、SMC、Volume Profile
 │   ├── strategies.py                 # 五类 Regime 分类、五个规则策略、多周期规则评分

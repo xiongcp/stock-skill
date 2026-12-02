@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from price_text import CONTEXT_PRICE_RE, NON_PRICE_PATTERNS, price_in_whitelist
+from session_context import session_evidence_lines
 
 _FORBIDDEN_PROB_PHRASES = (
     re.compile(r"(?:多周期)?(?:规则(?:综合)?(?:评分|分)|过滤分|状态分)[^\n。；]{0,16}(?:胜率|上涨概率|置信度|确定性)"),
@@ -32,7 +33,11 @@ _FORBIDDEN_PROB_PHRASES = (
 
 # 未经校验的概率/确定性措辞：只有回测成交胜率（同一句出现「回测」并带 95% 区间）可以带概率数字
 _UNVALIDATED_PROB_PHRASES = (
-    re.compile(r"大概率|小概率|胜算|稳赚|必涨|必跌|十拿九稳|板上钉钉"),
+    re.compile(
+        r"大概率|小概率|胜算|稳赚|必涨|必跌|十拿九稳|板上钉钉"
+        r"|概率\s*(?:偏[高低]|最高|最低|较[高低]|很[高低])"
+        r"|(?:冲高|回落|涨跌|突破|反弹|上涨|下跌)[^\n。；]{0,8}确定性(?:最高|较高|很高)"
+    ),
     re.compile(r"(?:上涨|下跌|突破|反弹|上攻|下探|成功|盈利|翻倍|见顶|见底|涨|跌)(?:的)?(?:概率|可能性|几率)"),
     re.compile(
         r"(?:概率|可能性|几率|胜率|成功率|命中率|命中概率|准确率|把握|频率"
@@ -104,6 +109,20 @@ _VETO_POSITIVE_BUY_RE = re.compile(
     r"[^。；\n]{0,30}?(?:买入|买进|建仓|加仓|做多|抄底|低吸|进场|入场|布局|吸纳|吸筹)"
 )
 _TARGET_ROLE_PRICE_RE = re.compile(r"(?:目标位|目标价|目标看至|上看目标)\s*[为=:：约至]?\s*(\d+(?:\.\d+)?)")
+_NEXT_SESSION_RE = re.compile(r"次日|明日|明天|下一交易日|下个交易日")
+_PRICE_RANGE_END = r"\s*[*`]*\s*(?:元\s*)?(?:[~～—–-]|到|至)\s*[*`]*(\d+(?:\.\d+)?)"
+_NEXT_SESSION_PRICE_RE = re.compile(
+    r"(?:观察价位|目标位?|目标价|触发位?|压力位?|支撑位?|止损位?|入场区|减仓位?|"
+    r"冲(?:高)?(?:到|至|向)|突破|跌破|站上|站稳|回踩|摸到?|看至|上看|下看|买入|卖出|加仓)"
+    r"\s*[为=:：约至]?\s*[*`]*(\d+(?:\.\d+)?)(?:" + _PRICE_RANGE_END + r")?"
+)
+_NEXT_SESSION_ZONE_RE = re.compile(
+    r"(?<![\d.-])(\d+(?:\.\d+)?)" + _PRICE_RANGE_END + r"\s*[*`]*\s*(?:元|区间|价区|缺口区|压力区|支撑区)"
+)
+_ACCOUNT_FIELD_RE = re.compile(
+    r"(?m)^\s*(?:[-*]\s+)?\**"
+    r"(?:持仓数量|持仓单价|持仓成本|卖出成交价|净现金|已实现盈亏)\**\s*[:：]\**\s*[+−-]?\s*\d"
+)
 
 
 def _sentence_around(text: str, start: int, end: int) -> str:
@@ -139,6 +158,7 @@ def lint_agent_response(
     report: dict[str, Any],
     backtest: dict[str, Any] | None = None,
     prev_reports: list[dict[str, Any]] | None = None,
+    session_context: dict[str, Any] | None = None,
 ) -> list[str]:
     """校验 Agent 回复文本，返回违规列表（空列表表示合规）。"""
     errors: list[str] = []
@@ -166,6 +186,36 @@ def lint_agent_response(
         head = text[:500]
         if not any(tok in head for tok in ("PARTIAL", "数据说明", "数据质量", "缺少大盘", "来源待核验", "本地文件")):
             errors.append("quality.status == PARTIAL 时，必须在回复前部披露数据质量告警")
+    market_context = report.get("market_context") or {}
+    meta = report.get("meta") or {}
+    expected_lines: list[str] = []
+    prefixes = ("- 已确认持仓", "- 已确认成交", "- 盘中规则")
+    provided = [line.strip() for line in text.splitlines() if line.strip().startswith(prefixes)]
+    if session_context is not None:
+        try:
+            expected_lines = session_evidence_lines(session_context, meta["symbol"])
+        except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+            errors.append(f"盘中及持仓依据无效：{exc}")
+        else:
+            missing = [line for line in expected_lines if line not in provided]
+            errors.extend(f"盘中及持仓依据要求原样提供：{line}" for line in missing)
+            if not missing and sorted(provided) != sorted(expected_lines):
+                errors.append("盘中及持仓对账包含多余或未核验的记录")
+    elif provided:
+        errors.append("已确认持仓、成交与盘中规则状态需提供 session-context")
+    analysis_text = "\n".join(line for line in text.splitlines() if line.strip() not in expected_lines)
+    if _ACCOUNT_FIELD_RE.search(analysis_text):
+        errors.append("持仓及成交字段必须使用经 session-context 核对的标准行")
+    if market_context.get("benchmark_lag_sessions"):
+        head = text[:500]
+        required = (
+            "基准待同日确认",
+            f"基准截至 {market_context['benchmark_as_of']}",
+            f"数据截至 {meta['as_of']}",
+        )
+        rs_date = market_context.get("relative_strength_as_of")
+        if any(part not in head for part in required) or (rs_date and f"相对强弱截至 {rs_date}" not in head):
+            errors.append("基准时效需在回复前部披露标的、基准与相对强弱各自截止日，以及「基准待同日确认」")
 
     # 3. 风控否决置顶检查
     if veto:
@@ -189,8 +239,8 @@ def lint_agent_response(
     # 3b. 报告没有给出建议股数（风控否决、评级非做多或未给账户净值）时，回复不得自行换算买入股数
     sizing = long_plan.get("position_sizing") or {}
     if sizing.get("recommended_shares") is None:
-        for m_sh in _BUY_SHARES_RE.finditer(text):
-            sent_sh = _sentence_around(text, m_sh.start(), m_sh.end())
+        for m_sh in _BUY_SHARES_RE.finditer(analysis_text):
+            sent_sh = _sentence_around(analysis_text, m_sh.start(), m_sh.end())
             # 「每手 100 股」「按 100 股/手假设」「最小申报 200 股」是制度说明，不是建议买入股数。
             if not any(tok in sent_sh for tok in ("假设", "每手", "最小申报", "步长", "交易制度", "股/手")):
                 errors.append(f"报告未给出建议股数（{sizing.get('reason') or '无账户净值'}），回复不得出现买入股数: {m_sh.group(0)!r}")
@@ -256,7 +306,6 @@ def lint_agent_response(
     bench_tol = float(bench_wl.get("tolerance") or 0.01)
     mc = report.get("market_context") or {}
     idx_sym = str(mc.get("index_symbol") or "")
-    meta = report.get("meta") or {}
     # 标的本身是指数时，"指数"一词会指向标的自身，不能当作基准语境
     generic = ("大盘", "基准") if meta.get("asset_type") == "index" else ("大盘", "指数", "基准")
     bench_words = [w for w in (mc.get("index_name"), idx_sym, idx_sym.split(".")[0], *generic) if w]
@@ -281,9 +330,20 @@ def lint_agent_response(
     if isinstance(scen.get("impulse_wave"), dict) and scen["impulse_wave"].get("wave3_1618_target") is not None:
         valid_target_prices.append(float(scen["impulse_wave"]["wave3_1618_target"]))
 
-    cleaned = text
+    cleaned = analysis_text
     for pat in NON_PRICE_PATTERNS:
         cleaned = pat.sub(" ", cleaned)
+    if limits := plan.get("next_session_limits"):
+        for sentence in _SENTENCE_SPLIT_RE.split(analysis_text):
+            if not (_NEXT_SESSION_RE.search(sentence) or limits["day"] in sentence):
+                continue
+            reviewed = set()
+            for pattern in (_NEXT_SESSION_PRICE_RE, _NEXT_SESSION_ZONE_RE):
+                for match in pattern.finditer(sentence):
+                    prices = tuple(float(p) for p in match.groups() if p)
+                    if prices not in reviewed and any(not limits["lower_price"] <= p <= limits["upper_price"] for p in prices):
+                        errors.append(f"次日可达价域 {limits['lower_price']} ~ {limits['upper_price']} 不含：{match.group(0)}")
+                    reviewed.add(prices)
     for m_tp in _TARGET_ROLE_PRICE_RE.finditer(cleaned):
         sent = _sentence_around(cleaned, m_tp.start(), m_tp.end())
         if any(w in sent for w in ("测算", "ABC", "浪")):
@@ -330,6 +390,7 @@ def main() -> None:
     parser.add_argument("--response", required=True, help="Path to markdown/text response file")
     parser.add_argument("--backtest", default=None, help="Optional path to *_backtest.json")
     parser.add_argument("--prev-result", action="append", default=[], help="Optional previous *_result.json path(s) for cross-day comparison")
+    parser.add_argument("--session-context", default=None, help="Optional confirmed position, fill and completed-bar evidence JSON")
     args = parser.parse_args()
 
     res_path = Path(args.result)
@@ -349,7 +410,10 @@ def main() -> None:
         prev_reports.append(json.loads(p_path.read_text(encoding="utf-8")))
     text = resp_path.read_text(encoding="utf-8")
 
-    errors = lint_agent_response(text, report, backtest=bt, prev_reports=prev_reports)
+    context = json.loads(Path(args.session_context).read_text(encoding="utf-8")) if args.session_context else None
+    if args.session_context and not isinstance(context, dict):
+        raise SystemExit("[INVALID_ARGUMENT] session-context 必须为 JSON 对象")
+    errors = lint_agent_response(text, report, backtest=bt, prev_reports=prev_reports, session_context=context)
     if errors:
         raise SystemExit(f"[RESPONSE_CONTRACT_VIOLATION] 回复校验未通过（共 {len(errors)} 项）：{'；'.join(errors)}")
     print(json.dumps({"status": "OK", "symbol": report["meta"]["symbol"], "response": str(resp_path)}, ensure_ascii=False))
