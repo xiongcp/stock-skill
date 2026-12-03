@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `AGENTS.md`（本文件） | 修改本仓库代码的开发者与编码 agent | 工程铁律、目录职责、开发/门禁命令、审计准则 |
 | `kline-structure-chart/SKILL.md` | 使用该技能回答用户的 agent | 运行命令、运行后必检、回复契约、术语与免责要求 |
-| `kline-structure-chart/references/*.md` | 两者按需查阅 | 公式定义（`math-patterns.md`）与三市场制度规则（带生效日期与来源） |
+| `kline-structure-chart/references/*.md` | 两者按需查阅 | 公式定义（`math-patterns.md`）、三市场制度规则（带生效日期与来源）、命令行参考（`cli-reference.md`）与回复契约细则（`reply-contract.md`、`reply-example.md`） |
 | `SKILL_REVIEW_CHECKLIST.md` | 审查者 | 问题清单、修复进度与可复用勾选清单 |
 | `README.md` | 想安装、使用这个技能的人 | 安装、注册到各 Agent、命令行用法、输出解读与故障排查 |
 | `README.en.md` | 英文读者 | `README.md` 的完整英文版，章节编号一一对应；改 `README.md` 时同步修改 |
@@ -104,6 +104,9 @@ kline-structure-chart/
 │   ├── output-fields.md              # result.json / backtest.json 字段字典（v6 稳定性规则与各字段稳定级别）
 │   ├── interpretation-guide.md       # 形态、浪型、市场状态、风控与正常波动范围的解读要点和常见误读
 │   ├── failure-modes.md              # 撰写回复时的常见错误
+│   ├── cli-reference.md              # 全部命令行参数、名称解析、信封与退出码、回测缓存、查询 / 校验 / 股票池 / 告警命令
+│   ├── reply-contract.md             # 回复契约细则、盘中核验与持仓对账、lint 规则代码表
+│   ├── reply-example.md              # 基于精简回复的正反例（由 examples/600519.SH 生成）
 │   └── cn-market.md / hk-market.md / us-market.md  # 交易时段、涨跌停、价位表、做空、日历（带生效日期与来源）
 ├── artifacts/                        # 运行产物（生成物，不提交、不随 skill 分发）
 └── tests/
@@ -139,6 +142,7 @@ INSTALL_FOR_AGENTS.md                 # 给 AI 助手的对话安装指引（REA
 site/                                 # 项目主页源文件（中英双语单页 index.html、favicon、看板演示动画 dashboard-demo-zh.webp（中际旭创）与 dashboard-demo-en.webp（英伟达）、分享卡片 og-image.png、build.sh；示例图与看板在构建时从 examples/ 复制）
 examples/                             # 真实行情示例产物与标准回复
 CHANGELOG.md                          # 版本记录
+evals/agy/                            # agy 真实评测（题目、运行脚本、说明；结果目录不提交）
 ```
 
 ---
@@ -186,6 +190,8 @@ uv run --directory kline-structure-chart pytest -v -n auto
 uv run --directory kline-structure-chart python tests/check_days_invariance.py --data tests/fixtures/recorded/sina_daily --step 40
 ```
 
+改动技能的调用流程或回复格式后，按 `evals/agy/README.md` 跑一次真实评测（需联网与 agy 配额，手动执行）。
+
 ### 3.4 重新录制真实行情 fixture（需联网，按需手动执行）
 ```bash
 uv run --directory kline-structure-chart python tests/record_fixtures.py
@@ -201,7 +207,7 @@ uv run --directory kline-structure-chart python tests/record_fixtures.py --only 
 2. **数据真实性自查**：
    - 新增取数路径必须同时提供失败时报错的测试（`test_data_sources.py`），并走 `data_gateway._http_get`，以便测试统一断网（例如 `resolve_symbol.fetch_tencent_search_raw`）。
    - 测试一律断网（`conftest.py`），所有行情测试统一使用 `fixtures/recorded/` 真实录制数据回放，严禁在测试中生成或使用合成行情（`generate_deterministic_series` / `synthetic_daily`）。
-   - 五处版本号（`SKILL.md`、`pyproject.toml`、`assets/analysis.schema.json`、`scripts/contract_v6.py`、`.claude-plugin/marketplace.json`）必须保持同步（当前 `6.0.0`）。
+   - 五处版本号（`SKILL.md`、`pyproject.toml`、`assets/analysis.schema.json`、`scripts/contract_v6.py`、`.claude-plugin/marketplace.json`）必须保持同步（当前 `6.1.0`）。
 3. **契约与安全校验**：
    - 任何新增 JSON 字段不得包含 `NaN` 或 `Infinity`（`contracts.validate_report` 拦截）。
    - 新增或移除 `result.json` 契约字段时，同步更新 `assets/analysis.schema.json` 的 `x-stability`、`CHANGELOG.md` 的"契约变更"小节与 `tests/fixtures/contract/result_v6_keypaths_{600519_plain,600519_equity_backtest,00700_hk,nvda_us,000001_index}.json` 各配置的全键路径快照（`test_v6_result_keypaths_match_snapshot` 按配置参数化）；`backtest.json` 同样由 `tests/fixtures/contract/backtest_v6_keypaths_600519.json` 守护。有意变更后用 `UPDATE_V6_KEYPATHS=1` 重新生成：测试改写快照后会以失败结束，确认 `git diff` 后去掉该变量重跑；6.x 内只新增字段，不删除、不改名、不改语义。

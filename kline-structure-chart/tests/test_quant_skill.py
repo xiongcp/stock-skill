@@ -313,7 +313,7 @@ def test_multi_market_pipeline_and_backtest(
     assert Path(paths["backtest_json"]).exists()
 
     # T-04：强语义与数值断言
-    assert report["schema_version"] == "6.0.0"
+    assert report["schema_version"] == "6.1.0"
     assert report["quality"]["status"] == "OK"
     assert report["quality"]["data_source_class"] == "LIVE"
     assert report["meta"]["color_scheme"] == expected_scheme

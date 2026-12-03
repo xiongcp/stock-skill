@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-02
+
 ### 新增（Agent 调用省 token：阶段 1）
 
 - **契约变更（新增稳定字段）**：`files.brief_md`（精简回复 `*_brief.md`，必备项按回复契约顺序输出，构造即通过 `lint_response.py`）。
@@ -11,6 +13,13 @@
 - **契约变更（股票池与告警）**：`watchlist_screener.json` 的 `items[]` 去掉 `sparkline`（工作台 HTML 仍内嵌走势数据，外观不变）；`scan_watchlist.py` 标准输出改为一行摘要 `{status, requested, succeeded, failed, files{json, md, html}, top[前 10 只], errors[前 5 条]}`，`scan_watchlist()` 返回值同此（原 `succeeded_count` / `failed_count` 改名）；新增 `--top N`（默认 20）只作用于 `watchlist_screener.md`。
 - **契约变更（告警）**：`check_alerts.py --export` 标准输出改为 `{status, alerts_count, by_symbol, output}`，未给 `--output` 时写到 `--result`（或 `--watchlist`）同目录的 `alerts.json`，清单的 `schema_version` 改用 `contract_v6.SCHEMA_VERSION`；`--check` 把完整结果写入 `--output`（默认 `<清单名>_check.json`），标准输出不再列出 `pending` 明细。
 - 回测缓存：带 `--backtest` 时，回测结果缓存在 `<output-dir>/.cache/backtest/<key>.json`，键为整个行情包、除 `--days` 与 `--color-scheme` 外的全部请求参数、`--backtest-step`、技能脚本源码摘要、缓存格式版本与 schema 版本的 SHA-256；行情或参数任何变化都不命中，损坏的缓存文件自动重算。成功信封新增 `backtest_cache: "hit" | "miss"`。
+- 名称自动解析：主命令 `--symbol` 可直接传中文名或拼音，成功信封新增 `resolved`；匹配到多个候选时以退出码 2 退出，错误信封新增 `error.candidates`；与 `--market` 冲突时不悄悄换市场。
+- `lint_response.py` 新增 `--text`（只校验补充的片段）、`--response -`（从标准输入读取）与 `--format json`（违规带规则代码与修改提示）；回复契约细则与规则代码表见 `references/reply-contract.md`。
+- 新增 `scripts/query_result.py`：追问时按主题或字段路径只取 `result.json` 的需要部分，`--explain` 取字段字典小节，`--formula` 取公式小节。
+- `SKILL.md` 重写为三步流程，细则移到新增的 `references/cli-reference.md`、`reply-contract.md`、`reply-example.md`。
+- 追问回复同样以精简回复的置顶提示开头。
+- 成功信封的额外开销预算为 550（规格第 3.1 节已修订，`quality.notes` 是稳定字段）；新增 token 预算测试（`tests/test_token_budget.py`）与 `evals/agy/` 评测。评测结果见规格第 10 节。
+- 版本号同步到 6.1.0（`SKILL.md`、`pyproject.toml`、`analysis.schema.json`、`contract_v6.py`、`marketplace.json`）；`examples/` 全部重新生成（`watchlist` 中 `02800.HK` 换成 `01810.HK`，前者没有录制行情，无法离线复现；`300308.SZ` 联网重新生成）。
 
 ### 新增（TradingView 级看盘终端、扩展指标库、Watchlist 批量扫描与条件告警）
 

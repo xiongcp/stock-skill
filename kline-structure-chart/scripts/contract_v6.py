@@ -11,7 +11,7 @@ from typing import Any, Callable
 from market_rules import MARKET_SESSIONS
 from price_text import collect_price_whitelist
 
-SCHEMA_VERSION = "6.0.0"
+SCHEMA_VERSION = "6.1.0"
 
 _REQUEST_KEYS = (
     "symbol", "market", "asset_type", "display_bars", "structure_bars", "horizon_bars",

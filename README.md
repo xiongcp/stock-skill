@@ -307,11 +307,11 @@ uv run --directory kline-structure-chart python scripts/analyze_and_forecast.py 
 
 助手按技能里的规则工作：
 
-1. 只说了名称时，先用 `scripts/resolve_symbol.py` 通过腾讯证券搜索查代码；匹配到多个证券（比如"腾讯"）时会请你选择，不会凭记忆猜。
-2. 按问题类型自动路由脚本与参数（单股走 `analyze_and_forecast.py`，对比加 `--compare`，回测加 `--backtest`，批量股票池走 `scan_watchlist.py`，告警导出/巡检走 `check_alerts.py`）。
-3. 先检查数据质量：`UNAVAILABLE` 不给任何价位；`PARTIAL` 把告警放在回答最前面。
-4. 以生成的 `*_report.md` 为骨架回答，顺序为：大盘 → 未来正常波动范围 → 风控计划 → 结构与条件推演 → 回测 → 文件路径 → 免责声明。报告中的数字不得改动，所有输出经 `lint_response.py` 校验。
-5. 风控否决了做多时，否决原因放在最前面。不会给出"上涨概率"或"强烈买入"之类的表述。
+1. 一条命令出结果：只说了名称时，主命令会自动解析代码（腾讯证券搜索）；匹配到多个证券（比如"腾讯"）时请你选择，不会凭记忆猜。
+2. 助手原样发送脚本生成的精简回复（风控否决、数据告警置顶，数字与报告同源，自动通过校验），必要时在置顶提示后补一两句直接回答，也会用 `lint_response.py --text` 校验。
+3. 你追问细节时，助手用 `query_result.py` 只取需要的部分，不再重读整份报告。
+4. 数据质量不是 OK 时先说明：`UNAVAILABLE` 不给任何价位；`PARTIAL` 把告警放在回答最前面。
+5. 不会给出"上涨概率"或"强烈买入"之类的表述；风控否决了做多时，否决原因放在最前面。
 
 ### 4.2 双击打开离线交互终端怎么用
 
@@ -382,7 +382,7 @@ uv run --directory kline-structure-chart python scripts/analyze_and_forecast.py 
 
 ### 5.3 名称转代码与环境自检
 
-只知道名称或拼音时，先查代码（数据源为腾讯证券搜索接口）：
+主命令 `analyze_and_forecast.py` 的 `--symbol` 已支持中文名与拼音，会自动解析（成功信封带 `resolved`；多个候选时以退出码 2 退出，`error.candidates` 列出候选）。想单独查代码时仍可使用 `resolve_symbol.py`（数据源为腾讯证券搜索接口）：
 
 ```bash
 uv run --directory kline-structure-chart python scripts/resolve_symbol.py 茅台
@@ -405,6 +405,7 @@ uv run --directory kline-structure-chart python scripts/scan_watchlist.py \
 
 - 扫描 100+ 只股票时，把代码写入文本文件（支持 `#` 注释），改传 `--symbols-file /path/to/watchlist.txt`。
 - 产出写入目标目录：`watchlist_screener.json`、`watchlist_screener.md`（汇总排序表）与 `watchlist_workbench.html`（离线筛选器 + 2×2 四宫格对比工作台）。加 `--render-charts` 可同时为每只标的生成完整单股看板和 PNG。
+- 标准输出是一行摘要：`{status, requested, succeeded, failed, files, top[前 10 只], errors[前 5 条]}`；`--top N`（默认 20，0 表示全部）只决定 `watchlist_screener.md` 列多少行，完整列表在 JSON 里。
 
 **条件告警导出与收盘巡检**（只消费已收盘真实行情，自动剥离当日未收盘 K 线）：
 
@@ -417,6 +418,8 @@ uv run --directory kline-structure-chart python scripts/check_alerts.py \
 uv run --directory kline-structure-chart python scripts/check_alerts.py \
   --check --alerts artifacts/alerts/alerts.json
 ```
+
+- `--export` 的标准输出是 `{status, alerts_count, by_symbol, output}`；未给 `--output` 时写到 `--result`（或 `--watchlist`）同目录的 `alerts.json`。`--check` 把完整结果写入 `--output`，标准输出只给摘要。
 
 ---
 
@@ -436,9 +439,9 @@ uv run --directory kline-structure-chart python scripts/check_alerts.py \
 
 | 退出码 | 标准输出 | 含义 |
 | --- | --- | --- |
-| 0 | `{"status": "ok", "schema_version", "verdict", "quality", "files"}` | 成功；`files` 是相对 `--output-dir` 的产物文件名 |
+| 0 | `{"status": "ok", "schema_version", "verdict", "quality", "files", "brief"}`；名称经过解析时另有 `resolved`，带 `--backtest` 时另有 `backtest_cache`（`hit` 或 `miss`） | 成功；`brief` 是精简回复全文；`files` 是相对 `--output-dir` 的产物文件名 |
 | 1 | `{"status": "error", "error": {"code": "INTERNAL_ERROR", "message"}}`（契约自检失败，不写任何产物）；其他未预期异常无信封，stderr 为 Python traceback | 技能内部错误，不是参数或行情问题：告诉用户是技能出错，不要改参数重试 |
-| 2 | `{"status": "error", "error": {"code": "INVALID_ARGUMENT", "message"}}` | 代码或参数有误（argparse 自身的参数错误也是 2，但不输出 JSON） |
+| 2 | `{"status": "error", "error": {"code": "INVALID_ARGUMENT", "message"}}`；名称有多个候选时 `error` 另有 `candidates` | 代码或参数有误（argparse 自身的参数错误也是 2，但不输出 JSON） |
 | 3 | 同上，`code = DATA_UNAVAILABLE` | 真实行情取不到 |
 | 4 | 同上，`code = INSUFFICIENT_HISTORY` | 已收盘K线不足：上市太短、`--as-of` 太早，或数据源本次只返回了部分历史（可稍后重试） |
 
@@ -475,6 +478,12 @@ stderr 同时打印 `[CODE] message`。
 ```bash
 # 对 Agent 最终输出的自然语言回复执行契约守门校验（拦截捏造价格、违规概率术语、漏报否决/免责声明）
 uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --response examples/600519.SH/reply.md
+
+# 只校验补充的一两句话（片段模式，不要求免责声明）
+uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --text "直接回答：风控已否决做多，下面的点位只用于观察。"
+
+# 输出 JSON：每条违规带规则代码与修改提示，不通过时退出码 1
+uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --response examples/600519.SH/reply.md --format json
 ```
 
 ### 7.4 阅读报告与图表的核心要点

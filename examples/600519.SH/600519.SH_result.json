@@ -1,5 +1,5 @@
 {
-  "schema_version": "6.0.0",
+  "schema_version": "6.1.0",
   "meta": {
     "symbol": "600519.SH",
     "name": "贵州茅台",
@@ -16,7 +16,7 @@
     "price_decimals": 2,
     "data_source": "SINA_LIVE_DAILY",
     "timezone": "Asia/Shanghai",
-    "engine_version": "6.0.0",
+    "engine_version": "6.1.0",
     "request": {
       "symbol": "600519.SH",
       "market": "CN",
@@ -2429,10 +2429,11 @@
     "preview_png": "600519.SH_preview.png",
     "dashboard_html": "600519.SH_dashboard.html",
     "report_md": "600519.SH_report.md",
+    "brief_md": "600519.SH_brief.md",
     "backtest_json": "600519.SH_backtest.json"
   },
   "reproducibility": {
-    "engine_version": "6.0.0",
+    "engine_version": "6.1.0",
     "bars_hash": "d27b3e6fee1270c2",
     "report_hash": "031732423b8af56f"
   },

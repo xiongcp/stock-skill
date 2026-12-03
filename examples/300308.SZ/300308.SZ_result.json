@@ -1,5 +1,5 @@
 {
-  "schema_version": "6.0.0",
+  "schema_version": "6.1.0",
   "meta": {
     "symbol": "300308.SZ",
     "name": "中际旭创",
@@ -16,7 +16,7 @@
     "price_decimals": 2,
     "data_source": "SINA_LIVE_DAILY",
     "timezone": "Asia/Shanghai",
-    "engine_version": "6.0.0",
+    "engine_version": "6.1.0",
     "request": {
       "symbol": "300308.SZ",
       "market": "CN",
@@ -41,7 +41,7 @@
       "result.json 超出体积预算，已依次裁剪：去掉基准浪型的备选计数；基准关键价位每侧只保留离收盘最近的几档；其余字段未裁剪"
     ],
     "provenance_errors": [],
-    "completed_bars_total": 2577,
+    "completed_bars_total": 2566,
     "display_bars": 120,
     "structure_bars": 120,
     "forecast_promotion_status": "PROMOTED",
@@ -180,6 +180,9 @@
     "regime_score": 6.0,
     "relative_strength_vs_index": 0.8726,
     "benchmark_missing": false,
+    "benchmark_as_of": "2026-10-15",
+    "relative_strength_as_of": "2026-10-15",
+    "benchmark_lag_sessions": 0,
     "source": "SINA_LIVE_DAILY",
     "bench_ret1": -0.029158,
     "bench_ret5": -0.083474,
@@ -1622,6 +1625,32 @@
         "formula_verified": "LowerWick(45.22) >= 2.0*Body(0.35) AND UpperWick/Range(0.09) <= 0.18 AND Range(49.92) >= 0.75*ATR(47.50) AND LowRank20(0.18)"
       }
     ],
+    "extended_patterns": [
+      {
+        "pattern": "CDL_INSIDE_BAR",
+        "name_cn": "内包孕线(Inside Bar)",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-09-29"
+      },
+      {
+        "pattern": "NR7_COMPRESSION",
+        "name_cn": "NR7 七日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-09-29"
+      },
+      {
+        "pattern": "NR4_COMPRESSION",
+        "name_cn": "NR4 四日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-14"
+      },
+      {
+        "pattern": "NR4_COMPRESSION",
+        "name_cn": "NR4 四日最窄波动",
+        "direction": "NEUTRAL",
+        "observed_at": "2026-10-15"
+      }
+    ],
     "smc": {
       "fvgs": [
         {
@@ -1659,7 +1688,30 @@
           "formula_verified": "Close[2026-09-28](813.74) < SwingLow[2026-09-15](856.67)"
         }
       ],
-      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。"
+      "note": "SMC 区域由 OHLCV 代数规则确定性计算，代表算法结构区而非逐笔机构持仓。",
+      "choch": [
+        {
+          "type": "BEARISH_CHOCH",
+          "day": "2026-09-28",
+          "broken_level": 856.67,
+          "pivot_day": "2026-09-15"
+        }
+      ],
+      "liquidity_pools": [],
+      "premium_discount": {
+        "equilibrium": 888.13,
+        "position_pct": -85.4,
+        "current_zone": "DISCOUNT",
+        "bull_ote_zone": [
+          839.31,
+          867.99
+        ],
+        "bear_ote_zone": [
+          908.27,
+          936.95
+        ]
+      },
+      "pivot_sequence": "EQL→LH→LL→HH→HL→HH"
     },
     "volume_profile": {
       "poc_price": 885.53,
@@ -2097,6 +2149,47 @@
       "vwap20_deviation_atr": -3.6959,
       "vpa_pullback_dryup": false,
       "vpa_upthrust_distribution": false
+    },
+    "tv_indicators": {
+      "obv": 2296344622.0,
+      "mfi14": 22.27,
+      "cmf20": -0.2593,
+      "kdj_k": 7.66,
+      "kdj_d": 12.14,
+      "kdj_j": -1.3,
+      "cci20": -167.09,
+      "willr14": -96.37,
+      "kc_upper": 879.28,
+      "kc_lower": 734.08,
+      "ttm_squeeze_on": false,
+      "ttm_squeeze_state": "OFF",
+      "ttm_squeeze_momentum": -130.3103,
+      "ichimoku_cloud_position": "BELOW_CLOUD",
+      "avwap_ytd": 852.45,
+      "avwap_swing_high": 789.54,
+      "avwap_swing_low": 824.03,
+      "pivot_weekly_p": 778.74,
+      "pivot_monthly_p": 861.15
+    },
+    "mtf_technicals": {
+      "1D": {
+        "label_cn": "偏空条件占优",
+        "bull": 0,
+        "neutral": 2,
+        "bear": 16
+      },
+      "1W": {
+        "label_cn": "偏空条件占优",
+        "bull": 3,
+        "neutral": 2,
+        "bear": 11
+      },
+      "1M": {
+        "label_cn": "偏多条件占优",
+        "bull": 6,
+        "neutral": 2,
+        "bear": 3
+      }
     }
   },
   "scenarios": {
@@ -2307,6 +2400,11 @@
     "short": {
       "available": false,
       "reason": "A 股融券受标的名单、券源与额度限制，本技能不提供做空计划；持仓者参考防守计划"
+    },
+    "next_session_limits": {
+      "day": "2026-10-16",
+      "upper_price": 788.33,
+      "lower_price": 525.55
     }
   },
   "volatility_range": {
@@ -2558,103 +2656,103 @@
     },
     "calibration_audit": {
       "calibrated": true,
-      "evaluation_samples": 2448,
-      "effective_independent_samples": 163,
+      "evaluation_samples": 2437,
+      "effective_independent_samples": 162,
       "min_effective_independent_samples": 20,
-      "nominal_50pct_empirical_coverage": 0.512,
-      "nominal_80pct_empirical_coverage": 0.799,
+      "nominal_50pct_empirical_coverage": 0.511,
+      "nominal_80pct_empirical_coverage": 0.798,
       "q50_mae_pct": 12.21,
       "random_walk_mae_pct": 12.21,
       "per_horizon_coverage": [
         {
           "h": 1,
-          "samples": 2476,
-          "coverage_50": 0.5,
-          "coverage_80": 0.803
-        },
-        {
-          "h": 2,
-          "samples": 2474,
-          "coverage_50": 0.506,
-          "coverage_80": 0.799
-        },
-        {
-          "h": 3,
-          "samples": 2472,
-          "coverage_50": 0.501,
+          "samples": 2465,
+          "coverage_50": 0.503,
           "coverage_80": 0.806
         },
         {
+          "h": 2,
+          "samples": 2463,
+          "coverage_50": 0.509,
+          "coverage_80": 0.802
+        },
+        {
+          "h": 3,
+          "samples": 2461,
+          "coverage_50": 0.503,
+          "coverage_80": 0.808
+        },
+        {
           "h": 4,
-          "samples": 2470,
-          "coverage_50": 0.506,
-          "coverage_80": 0.805
+          "samples": 2459,
+          "coverage_50": 0.51,
+          "coverage_80": 0.807
         },
         {
           "h": 5,
-          "samples": 2468,
-          "coverage_50": 0.5,
-          "coverage_80": 0.801
+          "samples": 2457,
+          "coverage_50": 0.506,
+          "coverage_80": 0.803
         },
         {
           "h": 6,
-          "samples": 2466,
-          "coverage_50": 0.512,
-          "coverage_80": 0.798
+          "samples": 2455,
+          "coverage_50": 0.513,
+          "coverage_80": 0.8
         },
         {
           "h": 7,
-          "samples": 2464,
-          "coverage_50": 0.513,
+          "samples": 2453,
+          "coverage_50": 0.515,
           "coverage_80": 0.799
         },
         {
           "h": 8,
-          "samples": 2462,
+          "samples": 2451,
           "coverage_50": 0.512,
           "coverage_80": 0.797
         },
         {
           "h": 9,
-          "samples": 2460,
+          "samples": 2449,
           "coverage_50": 0.51,
           "coverage_80": 0.8
         },
         {
           "h": 10,
-          "samples": 2458,
-          "coverage_50": 0.512,
+          "samples": 2447,
+          "coverage_50": 0.513,
           "coverage_80": 0.794
         },
         {
           "h": 11,
-          "samples": 2456,
+          "samples": 2445,
           "coverage_50": 0.515,
           "coverage_80": 0.793
         },
         {
           "h": 12,
-          "samples": 2454,
-          "coverage_50": 0.515,
+          "samples": 2443,
+          "coverage_50": 0.518,
           "coverage_80": 0.795
         },
         {
           "h": 13,
-          "samples": 2452,
-          "coverage_50": 0.51,
-          "coverage_80": 0.804
+          "samples": 2441,
+          "coverage_50": 0.512,
+          "coverage_80": 0.803
         },
         {
           "h": 14,
-          "samples": 2450,
-          "coverage_50": 0.51,
+          "samples": 2439,
+          "coverage_50": 0.511,
           "coverage_80": 0.802
         },
         {
           "h": 15,
-          "samples": 2448,
-          "coverage_50": 0.512,
-          "coverage_80": 0.799
+          "samples": 2437,
+          "coverage_50": 0.511,
+          "coverage_80": 0.798
         }
       ],
       "q50_residual_multiplier": 0.731,
@@ -2668,10 +2766,11 @@
     "chart_data_json": "300308.SZ_chart_data.json",
     "preview_png": "300308.SZ_preview.png",
     "dashboard_html": "300308.SZ_dashboard.html",
-    "report_md": "300308.SZ_report.md"
+    "report_md": "300308.SZ_report.md",
+    "brief_md": "300308.SZ_brief.md"
   },
   "reproducibility": {
-    "engine_version": "6.0.0",
+    "engine_version": "6.1.0",
     "bars_hash": "14d1e3059b26f837",
     "report_hash": "6c5f4ff98872a1b1"
   },
@@ -2725,6 +2824,7 @@
       520.95,
       523.7,
       524.99,
+      525.55,
       528.85,
       535.04,
       535.93,
@@ -2804,6 +2904,7 @@
       732.83,
       733.28,
       733.35,
+      734.08,
       734.91,
       735.0,
       736.86,
@@ -2847,7 +2948,9 @@
       779.74,
       781.79,
       782.29,
+      788.33,
       788.89,
+      789.54,
       791.8,
       794.35,
       798.95,
@@ -2872,6 +2975,7 @@
       820.72,
       821.73,
       821.86,
+      824.03,
       825.06,
       826.65,
       828.72,
@@ -2886,6 +2990,7 @@
       844.76,
       846.77,
       850.17,
+      852.45,
       856.67,
       860.57,
       862.67,
@@ -2909,6 +3014,7 @@
       877.74,
       878.53,
       878.64,
+      879.28,
       879.48,
       880.64,
       881.42,

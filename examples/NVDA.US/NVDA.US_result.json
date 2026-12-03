@@ -1,5 +1,5 @@
 {
-  "schema_version": "6.0.0",
+  "schema_version": "6.1.0",
   "meta": {
     "symbol": "NVDA.US",
     "name": "英伟达",
@@ -16,7 +16,7 @@
     "price_decimals": 2,
     "data_source": "YAHOO_DAILY(NVDA)",
     "timezone": "America/New_York",
-    "engine_version": "6.0.0",
+    "engine_version": "6.1.0",
     "request": {
       "symbol": "NVDA.US",
       "market": "US",
@@ -2698,10 +2698,11 @@
     "chart_data_json": "NVDA.US_chart_data.json",
     "preview_png": "NVDA.US_preview.png",
     "dashboard_html": "NVDA.US_dashboard.html",
-    "report_md": "NVDA.US_report.md"
+    "report_md": "NVDA.US_report.md",
+    "brief_md": "NVDA.US_brief.md"
   },
   "reproducibility": {
-    "engine_version": "6.0.0",
+    "engine_version": "6.1.0",
     "bars_hash": "885cca78371a7ff8",
     "report_hash": "fa212ffb0285f429"
   },

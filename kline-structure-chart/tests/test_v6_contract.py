@@ -71,7 +71,7 @@ def test_historical_frequency_removed(replay_recorded, tmp_path: Path) -> None:
     for token in ("historical_frequency", "time_window_bars", "target_freq", "bars_to_target"):
         assert token not in text
     bt = json.loads(Path(rep["rendered_paths"]["backtest_json"]).read_text(encoding="utf-8"))
-    assert bt["schema_version"] == "6.0.0"
+    assert bt["schema_version"] == "6.1.0"
     assert "scenario_frequency_brier" not in bt["backtest"]
     assert "multi_scenarios_base_rates" not in bt["causal_replay_audit"]["modules_audited"]
     assert not (SCRIPTS / "base_rates.py").exists()
@@ -182,7 +182,7 @@ def test_v6_result_validates_and_fits_budget(replay_recorded, tmp_path: Path, ma
     result, chart = load_v6(rep)
     validate_report(result)
     assert set(result) == V6_TOP
-    assert result["schema_version"] == "6.0.0"
+    assert result["schema_version"] == "6.1.0"
     assert result["meta"]["timezone"] in ("Asia/Shanghai", "Asia/Hong_Kong", "America/New_York")
     assert all(not Path(p).is_absolute() for p in result["files"].values())
     assert (tmp_path / result["files"]["chart_data_json"]).exists()
@@ -219,7 +219,7 @@ def test_v6_schema_marks_stability_and_rejects_unknown_fields() -> None:
         assert sub.get("x-stability") in ("stable", "experimental"), key
         for child, child_schema in (sub.get("properties") or {}).items():
             assert child_schema.get("x-stability") in ("stable", "experimental"), f"{key}.{child}"
-    errs = schema_errors({"schema_version": "6.0.0", "surprise": 1}, schema)
+    errs = schema_errors({"schema_version": "6.1.0", "surprise": 1}, schema)
     assert any("未声明的字段 surprise" in e for e in errs)
     assert any("缺少必填字段 verdict" in e for e in errs)
     assert schema_errors(1.5, {"type": "integer"}) and not schema_errors(2, {"type": "number"})
@@ -314,7 +314,7 @@ def test_cli_success_envelope(replay_recorded, tmp_path: Path, capsys) -> None:
     assert rc == 0
     out = capsys.readouterr().out
     env = json.loads(out)
-    assert env["status"] == "ok" and env["schema_version"] == "6.0.0"
+    assert env["status"] == "ok" and env["schema_version"] == "6.1.0"
     assert set(env["verdict"]) == {"action", "action_cn", "risk_veto", "veto_reasons", "rule_score", "rating_cn", "headline_cn"}
     assert env["files"]["result_json"] == "600519.SH_result.json"
     assert (tmp_path / env["files"]["result_json"]).exists()

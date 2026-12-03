@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "meta", "quality", "verdict", "market_context", "structure", "indicators", "scenarios", "plan", "volatility_range", "quotable_prices", "files", "reproducibility"],
   "properties": {
-    "schema_version": { "type": "string", "enum": ["6.0.0"], "x-stability": "stable" },
+    "schema_version": { "type": "string", "enum": ["6.1.0"], "x-stability": "stable" },
     "meta": {
       "type": "object", "x-stability": "stable",
       "required": ["symbol", "name", "market", "asset_type", "currency", "timeframe", "timezone", "as_of", "adjustment", "color_scheme", "price_decimals", "data_source", "engine_version", "request"],
