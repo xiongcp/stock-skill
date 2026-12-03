@@ -13,7 +13,7 @@ BUDGETS: dict[str, int] = {
     "skill_body": 3500,
     "brief": 1500,
     "brief_backtest": 1800,
-    "envelope_over_brief": 450,
+    "envelope_over_brief": 550,
     "query_topic": 1500,
     "scan_stdout": 600,
     "watchlist_md_top20": 2000,

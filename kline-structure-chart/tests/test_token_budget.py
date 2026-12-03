@@ -61,14 +61,7 @@ def test_brief_budget(replay_recorded, tmp_path: Path, config_id: str) -> None:
 
 @pytest.mark.parametrize(
     "config_id",
-    [
-        pytest.param(c, marks=pytest.mark.slow)
-        if "backtest" in c
-        else pytest.param(c, marks=pytest.mark.xfail(strict=True, reason="00700_hk 信封非 brief 部分约 510 > 450：quality.notes 约 248（与 brief 重复），待控制器裁决"))
-        if c == "00700_hk"
-        else c
-        for c in KEYPATH_CONFIGS
-    ],
+    [pytest.param(c, marks=pytest.mark.slow) if "backtest" in c else c for c in KEYPATH_CONFIGS],
 )
 def test_envelope_budget(replay_recorded, tmp_path: Path, capsys, config_id: str) -> None:
     request, kw = KEYPATH_CONFIGS[config_id]

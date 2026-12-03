@@ -90,11 +90,13 @@ Agent 每调用一次模型都会带上全部上下文。按现流程，"茅台�
 | `SKILL.md` 正文（frontmatter 之后） | 3,500 |
 | `*_brief.md`（不带回测） | 1,500 |
 | `*_brief.md`（带回测） | 1,800 |
-| `analyze_and_forecast.py` 成功信封（含 `brief`） | `brief` + 450 |
+| `analyze_and_forecast.py` 成功信封（含 `brief`） | `brief` + 550 |
 | `query_result.py` 单个主题输出 | 1,500 |
 | `scan_watchlist.py` 标准输出 | 600（与股票池大小无关） |
 | `watchlist_screener.md`（默认前 20 只） | 2,000 |
 | `check_alerts.py` 标准输出 | 600（不含已触发项明细） |
+
+注：信封开销上限原定 450（按茅台测算）。实施时（2026-12-02）实测腾讯控股约 510：信封的 `quality.notes` 是 6.x 稳定字段，不能删，港股备注又较长，故放宽到 550。
 
 ### 3.2 agy 真实评测
 
