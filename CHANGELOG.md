@@ -4,9 +4,7 @@
 
 ## [Unreleased]
 
-## [6.1.0] - 2026-12-02（评测未达标，暂不发布）
-
-> agy 正式评测未达到规格第 3.3 节验收：单股问答输入 token 为基线的 67%（要求 ≤ 60%），lint 候选 3 次不通过（要求至多 1 次）；输出为基线的 46%（通过）。详见规格第 10 节。
+## [6.1.0] - 2026-12-03
 
 ### 新增（Agent 调用省 token：阶段 1）
 
@@ -21,7 +19,7 @@
 - 新增 `scripts/query_result.py`：追问时按主题或字段路径只取 `result.json` 的需要部分，`--explain` 取字段字典小节，`--formula` 取公式小节。
 - `SKILL.md` 重写为三步流程，细则移到新增的 `references/cli-reference.md`、`reply-contract.md`、`reply-example.md`。
 - 追问回复同样以精简回复的置顶提示开头。
-- 成功信封的额外开销预算为 550（规格第 3.1 节已修订，`quality.notes` 是稳定字段）；新增 token 预算测试（`tests/test_token_budget.py`）与 `evals/agy/` 评测。评测结果见规格第 10 节。
+- 成功信封的额外开销预算为 550（规格第 3.1 节已修订，`quality.notes` 是稳定字段）；新增 token 预算测试（`tests/test_token_budget.py`）与 `evals/agy/` 评测。评测结果见规格第 10 节：重跑（第 10.4 节）全部达标，单股问答扣除 agy 固定开销后输入 token 为基线的 38%（总输入 67%），输出为基线的 50%，lint 候选 18/18；首轮因 Q07 题目歧义与原输入口径未达标，规格第 3.3 节经用户同意修订。
 - 版本号同步到 6.1.0（`SKILL.md`、`pyproject.toml`、`analysis.schema.json`、`contract_v6.py`、`marketplace.json`）；`examples/` 全部重新生成（`watchlist` 中 `02800.HK` 换成 `01810.HK`，前者没有录制行情，无法离线复现；`300308.SZ` 联网重新生成）。
 
 ### 新增（TradingView 级看盘终端、扩展指标库、Watchlist 批量扫描与条件告警）
