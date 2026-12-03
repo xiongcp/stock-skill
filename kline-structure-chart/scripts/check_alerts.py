@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from contract_v6 import SCHEMA_VERSION
 from data_gateway import _load_single_series, split_incomplete_last_bar
 from market_rules import resolve_instrument
 
@@ -196,7 +197,10 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--check", action="store_true", help="针对最新已收盘行情核验告警清单")
     parser.add_argument("--result", type=Path, default=None, help="单股 *_result.json 路径")
     parser.add_argument("--watchlist", type=Path, default=None, help="watchlist_screener.json 路径")
-    parser.add_argument("--output", type=Path, default=None, help="导出告警清单的 JSON 输出路径")
+    parser.add_argument(
+        "--output", type=Path, default=None,
+        help="--export：告警清单输出路径（默认 --result 或 --watchlist 同目录的 alerts.json）；--check：完整巡检结果输出路径（默认 <清单名>_check.json）",
+    )
     parser.add_argument("--alerts", type=Path, default=None, help="待巡检的告警清单 JSON 路径")
     parser.add_argument("--bars", type=Path, default=None, help="可选本地真实行情 JSON 文件（数组或 {symbol: bars}）")
     parser.add_argument("--offline", action="store_true", help="禁用联网（配合 --bars 使用）")
@@ -211,11 +215,15 @@ def main(argv: list[str] | None = None) -> int:
         if not alerts:
             print(json.dumps({"status": "error", "error": {"code": "INVALID_ARGUMENT", "message": "未导出任何告警规则，请提供 --result 或 --watchlist"}}, ensure_ascii=False))
             return 2
-        payload = {"schema_version": "6.0.0", "alerts_count": len(alerts), "alerts": alerts}
-        if args.output:
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        output = args.output or (args.result or args.watchlist).parent / "alerts.json"
+        payload = {"schema_version": SCHEMA_VERSION, "alerts_count": len(alerts), "alerts": alerts}
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        by_symbol: dict[str, int] = {}
+        for alert in alerts:
+            by_symbol[str(alert["symbol"])] = by_symbol.get(str(alert["symbol"]), 0) + 1
+        summary = {"status": "ok", "alerts_count": len(alerts), "by_symbol": by_symbol, "output": str(output)}
+        print(json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
         return 0
 
     if not args.alerts or not args.alerts.exists():
@@ -231,7 +239,12 @@ def main(argv: list[str] | None = None) -> int:
         elif isinstance(raw_bars, list) and alerts_list:
             bars_map = {str(alerts_list[0]["symbol"]): raw_bars}
     res = check_alerts(alerts_list or [], bars_by_symbol=bars_map, allow_network=not args.offline)
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+    output = args.output or args.alerts.with_name(f"{args.alerts.stem}_check.json")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    summary = {k: v for k, v in res.items() if k != "pending"}  # 未触发项只给条数，明细在输出文件
+    summary["output"] = str(output)
+    print(json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
     return 0
 
 

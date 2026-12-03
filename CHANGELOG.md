@@ -8,6 +8,8 @@
 
 - **契约变更（新增稳定字段）**：`files.brief_md`（精简回复 `*_brief.md`，必备项按回复契约顺序输出，构造即通过 `lint_response.py`）。
 - 命令行成功信封新增 `brief`（精简回复全文），并改为紧凑 JSON 输出（字段不变，只省空白）。
+- **契约变更（股票池与告警）**：`watchlist_screener.json` 的 `items[]` 去掉 `sparkline`（工作台 HTML 仍内嵌走势数据，外观不变）；`scan_watchlist.py` 标准输出改为一行摘要 `{status, requested, succeeded, failed, files{json, md, html}, top[前 10 只], errors[前 5 条]}`，`scan_watchlist()` 返回值同此（原 `succeeded_count` / `failed_count` 改名）；新增 `--top N`（默认 20）只作用于 `watchlist_screener.md`。
+- **契约变更（告警）**：`check_alerts.py --export` 标准输出改为 `{status, alerts_count, by_symbol, output}`，未给 `--output` 时写到 `--result`（或 `--watchlist`）同目录的 `alerts.json`，清单的 `schema_version` 改用 `contract_v6.SCHEMA_VERSION`；`--check` 把完整结果写入 `--output`（默认 `<清单名>_check.json`），标准输出不再列出 `pending` 明细。
 
 ### 新增（TradingView 级看盘终端、扩展指标库、Watchlist 批量扫描与条件告警）
 

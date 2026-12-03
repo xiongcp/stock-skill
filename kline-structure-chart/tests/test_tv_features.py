@@ -165,8 +165,8 @@ def test_watchlist_scanner_and_alerts_end_to_end(replay_recorded, tmp_path: Path
         delay_ms=0,
     )
     assert summary["status"] == "ok"
-    assert summary["succeeded_count"] == 4
-    assert summary["failed_count"] == 1
+    assert summary["succeeded"] == 4
+    assert summary["failed"] == 1
     wl_json = json.loads((wl_dir / "watchlist_screener.json").read_text(encoding="utf-8"))
     assert len(wl_json["items"]) == 4
     assert wl_json["errors"][0]["symbol"] == "BAD_SYM_XYZ"

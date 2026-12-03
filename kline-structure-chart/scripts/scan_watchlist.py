@@ -372,6 +372,7 @@ def scan_watchlist(
     render_charts: bool = False,
     max_workers: int = 4,
     delay_ms: int = 150,
+    top: int = 20,
 ) -> dict[str, Any]:
     """批量扫描 100+ 股票池，共享大盘基准缓存并输出 Screener JSON、Markdown 与交互式工作台 HTML。"""
     t0 = time.monotonic()
@@ -488,18 +489,25 @@ def scan_watchlist(
     json_path = output_dir / "watchlist_screener.json"
     md_path = output_dir / "watchlist_screener.md"
     html_path = output_dir / "watchlist_workbench.html"
-    json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 屏幕筛选 JSON 不带 60 根收盘价的走势数据（工作台渲染时直接使用内存中的序列，外观不变）
+    json_payload = {**payload, "items": [{k: v for k, v in it.items() if k != "sparkline"} for it in items]}
+    json_path.write_text(json.dumps(json_payload, ensure_ascii=False, indent=2), encoding="utf-8")
     render_watchlist_workbench_html(payload, html_path)
 
+    shown = items if top <= 0 else items[:top]
     md_lines = [
         f"# Watchlist 批量结构扫描汇总（成功 {len(items)} / 请求 {len(symbols)}，耗时 {elapsed}s）",
         "",
         "> 纯规则化技术结构扫描，不输出上涨概率，仅供研究参考，不构成投资建议。",
         "",
+    ]
+    if len(shown) < len(items):
+        md_lines += [f"共 {len(items)} 只，以下列出前 {len(shown)} 只，完整列表见 watchlist_screener.json。", ""]
+    md_lines += [
         "| 代码 | 名称 | 截止日 | 收盘 | 规则分 | RS | 状态 | Squeeze | 风控/动作 | 突破位 | 止损位 | TP1 |",
         "| --- | --- | --- | ---: | ---: | ---: | --- | --- | --- | ---: | ---: | ---: |",
     ]
-    for it in items:
+    for it in shown:
         veto_str = "风控否决" if it["risk_veto"] else (it["action_cn"] or it["action"])
         md_lines.append(
             f"| {it['symbol']} | {it['name']} | {it['as_of']} | {it['close']} | {it['rule_score']} | {it['rs_vs_index']} "
@@ -510,16 +518,15 @@ def scan_watchlist(
         md_lines += ["", "## 失败/跳过标的", ""] + [f"- `{e['symbol']}`: `[{e['code']}]` {e['message']}" for e in errors]
     md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
+    # 标准输出摘要与股票池大小无关：前 10 只与前 5 条错误，完整内容在 JSON / md
     return {
         "status": "ok",
-        "succeeded_count": len(items),
-        "failed_count": len(errors),
-        "elapsed_seconds": elapsed,
-        "files": {
-            "screener_json": json_path.name,
-            "screener_md": md_path.name,
-            "workbench_html": html_path.name,
-        },
+        "requested": len(symbols),
+        "succeeded": len(items),
+        "failed": len(errors),
+        "files": {"json": json_path.name, "md": md_path.name, "html": html_path.name},
+        "top": [{k: it[k] for k in ("symbol", "name", "rule_score", "risk_veto", "action_cn")} for it in items[:10]],
+        "errors": [{"symbol": e["symbol"], "code": e["code"], "message": str(e["message"])[:120]} for e in errors[:5]],
     }
 
 
@@ -536,6 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--render-charts", action="store_true", help="同时为每只标的生成完整单股 dashboard.html 与 PNG")
     parser.add_argument("--offline", action="store_true", help="禁用联网（配合 --input-dir 本地行情目录）")
     parser.add_argument("--input-dir", type=Path, default=None, help="离线本地行情目录（文件名为 <symbol>.json）")
+    parser.add_argument("--top", type=int, default=20, help="watchlist_screener.md 只列前 N 只（默认 20，0 表示全部）；JSON 与工作台始终是全部")
     args = parser.parse_args(argv)
 
     symbols = parse_symbols(args.symbols, args.symbols_file)
@@ -553,8 +561,9 @@ def main(argv: list[str] | None = None) -> int:
         render_charts=args.render_charts,
         max_workers=args.max_workers,
         delay_ms=args.delay_ms,
+        top=args.top,
     )
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+    print(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
     return 0
 
 

@@ -88,7 +88,6 @@ def test_query_topic_budget(replay_recorded, tmp_path: Path, config_id: str) -> 
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason="任务 8 股票池标准输出改为摘要后达标")
 def test_scan_stdout_and_watchlist_md_budget(replay_recorded, tmp_path: Path, capsys) -> None:
     import scan_watchlist
 
@@ -104,7 +103,6 @@ def test_scan_stdout_and_watchlist_md_budget(replay_recorded, tmp_path: Path, ca
     assert worst <= BUDGETS["watchlist_md_top20"], worst
 
 
-@pytest.mark.xfail(strict=True, reason="任务 8 告警标准输出改为摘要后达标")
 def test_alerts_stdout_budget(replay_recorded, tmp_path: Path, capsys) -> None:
     import check_alerts
 

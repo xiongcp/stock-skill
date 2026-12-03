@@ -223,3 +223,65 @@ def test_query_field_path_digit_leading_key(replay_recorded, tmp_path: Path, cap
     result, res_path = _pipeline("00700_hk", tmp_path)
     assert query_result.main(["--result", str(res_path), "indicators.mtf_technicals.1D"]) == 0
     assert json.loads(capsys.readouterr().out) == result["indicators"]["mtf_technicals"]["1D"]
+
+
+# ---------------------------------------------------------------------------
+# 股票池与告警的摘要输出（规格第 5.3 节）
+# ---------------------------------------------------------------------------
+SCAN_SYMBOLS = ["600519.SH", "000001.SH", "00700.HK", "NVDA.US", "BAD_SYM_XYZ"]
+
+
+def _scan(argv: list[str], tmp_path: Path, capsys) -> tuple[str, dict]:
+    import scan_watchlist
+
+    assert scan_watchlist.main([*argv, "--output-dir", str(tmp_path), "--max-workers", "1", "--delay-ms", "0"]) == 0
+    out = capsys.readouterr().out
+    return out, json.loads(out)
+
+
+@pytest.mark.slow
+def test_scan_stdout_is_compact_summary_and_json_drops_sparkline(replay_recorded, tmp_path: Path, capsys) -> None:
+    out, env = _scan(["--symbols", ",".join(SCAN_SYMBOLS), "--top", "2"], tmp_path, capsys)
+    assert out.count("\n") == 1
+    assert {k: env[k] for k in ("status", "requested", "succeeded", "failed")} == {"status": "ok", "requested": 5, "succeeded": 4, "failed": 1}
+    assert env["files"] == {"json": "watchlist_screener.json", "md": "watchlist_screener.md", "html": "watchlist_workbench.html"}
+    assert len(env["top"]) == 4 and all(set(t) == {"symbol", "name", "rule_score", "risk_veto", "action_cn"} for t in env["top"])
+    assert [e["symbol"] for e in env["errors"]] == ["BAD_SYM_XYZ"]
+    data = json.loads((tmp_path / "watchlist_screener.json").read_text(encoding="utf-8"))
+    assert len(data["items"]) == 4 and all("sparkline" not in it for it in data["items"])
+    html = (tmp_path / "watchlist_workbench.html").read_text(encoding="utf-8")
+    assert '"sparkline":[' in html  # 工作台仍内嵌走势数据
+    md = (tmp_path / "watchlist_screener.md").read_text(encoding="utf-8")
+    assert "共 4 只，以下列出前 2 只，完整列表见 watchlist_screener.json。" in md
+    rows = [line for line in md.splitlines() if line.startswith("| ") and not line.startswith(("| 代码", "| ---"))]
+    assert len(rows) == 2
+
+
+def test_scan_all_failed_still_prints_ok_summary(tmp_path: Path, capsys) -> None:
+    """Review Focus 5：全部失败时仍是 ok 摘要，top 为空，errors 只列前 5 条，md 照样写出表头与失败列表。"""
+    bad = ",".join(f"BAD_SYM_{i}" for i in range(7))
+    _, env = _scan(["--symbols", bad], tmp_path, capsys)
+    assert env["status"] == "ok" and env["succeeded"] == 0 and env["failed"] == 7
+    assert env["top"] == [] and len(env["errors"]) == 5
+    md = (tmp_path / "watchlist_screener.md").read_text(encoding="utf-8")
+    assert "| 代码 |" in md and "## 失败/跳过标的" in md and md.count("- `BAD_SYM_") == 7
+
+
+def test_alerts_export_and_check_write_files_and_print_summary(replay_recorded, tmp_path: Path, capsys) -> None:
+    import check_alerts
+    from contract_v6 import SCHEMA_VERSION
+
+    rep = analyze_and_forecast.run_pipeline({"symbol": "600519.SH", "market": "CN", "asset_type": "equity", **REQ_BASE}, output_dir=tmp_path)
+    res_path = Path(rep["rendered_paths"]["result_json"])
+    assert check_alerts.main(["--export", "--result", str(res_path)]) == 0
+    env = json.loads(capsys.readouterr().out)
+    doc = json.loads((tmp_path / "alerts.json").read_text(encoding="utf-8"))
+    assert doc["schema_version"] == SCHEMA_VERSION and doc["alerts_count"] == len(doc["alerts"]) > 0
+    assert env == {"status": "ok", "alerts_count": doc["alerts_count"], "by_symbol": {"600519.SH": doc["alerts_count"]}, "output": str(tmp_path / "alerts.json")}
+    bars = RECORDED_DIR / "sina_daily" / "sh600519.json"
+    assert check_alerts.main(["--check", "--alerts", str(tmp_path / "alerts.json"), "--bars", str(bars), "--offline"]) == 0
+    env = json.loads(capsys.readouterr().out)
+    full = json.loads((tmp_path / "alerts_check.json").read_text(encoding="utf-8"))
+    assert env["output"] == str(tmp_path / "alerts_check.json") and "pending" not in env
+    assert env["pending_count"] == full["pending_count"] == len(full["pending"])
+    assert env["triggered"] == full["triggered"] and env["errors"] == full["errors"]
