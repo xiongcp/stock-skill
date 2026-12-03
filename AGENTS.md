@@ -81,6 +81,7 @@ kline-structure-chart/
 │   ├── scenarios.py                  # 多情景引擎（8 类标准情景前提判定、推动5浪识别、2~5 个活跃情景筛选）
 │   ├── price_text.py                 # 价格文本识别与可引用价位收集
 │   ├── lint_response.py              # Agent 回复文本契约校验器（否决置顶、价格白名单、禁用术语与免责声明检查）
+│   ├── query_result.py               # 追问时按主题 / 字段路径查询 result.json；--explain 取字段字典小节，--formula 取公式小节
 │   ├── session_context.py            # 按回复时点核验用户确认持仓、实报成交与已完成分钟线条件
 │   ├── indicators.py                 # SMA/EMA/MACD/RSI/Stoch/ATR/ADX/Supertrend/BB/RVOL/VWAP + OBV/MFI/CMF/KDJ/CCI/Will%R/Keltner/TTM Squeeze/Ichimoku/AVWAP/Pivot Points + 量价因子
 │   ├── mtf_technicals.py             # 1D/1W/1M 多周期客观指标条件计数矩阵与周/月线交互看板全指标序列导出（纯描述，零前视）

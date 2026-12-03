@@ -71,7 +71,6 @@ def test_envelope_budget(replay_recorded, tmp_path: Path, capsys, config_id: str
     assert est(out) <= est(env["brief"]) + BUDGETS["envelope_over_brief"], f"{config_id}: {est(out)} vs brief {est(env['brief'])}"
 
 
-@pytest.mark.xfail(strict=True, reason="任务 7 新增 query_result.py 后达标")
 @pytest.mark.parametrize("config_id", ["00700_hk", "600519_equity_backtest"])
 def test_query_topic_budget(replay_recorded, tmp_path: Path, config_id: str) -> None:
     import query_result

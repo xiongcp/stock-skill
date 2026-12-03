@@ -139,3 +139,79 @@ def test_lint_messages_match_detailed_and_every_rule_has_hint() -> None:
     detailed = lint_response.lint_agent_response_detailed(BAD_TEXT, result)
     assert lint_response.lint_agent_response(BAD_TEXT, result) == [v["message"] for v in detailed]
     assert len(lint_response.RULE_HINTS) == 24 and lint_response.WHOLE_TEXT_RULES <= set(lint_response.RULE_HINTS)
+
+
+# ---------------------------------------------------------------------------
+# 查询工具（规格第 5.1 节）
+# ---------------------------------------------------------------------------
+from conftest import load_v6  # noqa: E402
+from test_v6_contract import KEYPATH_CONFIGS, REQ_BASE  # noqa: E402
+
+
+def _pipeline(config_id: str, tmp_path: Path) -> tuple[dict, Path]:
+    request, kw = KEYPATH_CONFIGS[config_id]
+    rep = analyze_and_forecast.run_pipeline({**request, **REQ_BASE}, output_dir=tmp_path, **kw)
+    result, _ = load_v6(rep)
+    return result, Path(rep["rendered_paths"]["result_json"])
+
+
+def test_query_topics_render_and_report_sections_pass_lint(replay_recorded, tmp_path: Path) -> None:
+    import query_result
+
+    result, _ = _pipeline("00700_hk", tmp_path)
+    for topic in query_result.TOPICS:
+        if topic == "backtest":
+            continue
+        text = query_result.render_topic(topic, result)
+        assert text.strip(), topic
+        if topic in query_result.JSON_TOPICS:
+            assert text.startswith("提示："), topic
+        else:
+            assert lint_response.lint_agent_response_detailed(text, result, fragment=True) == [], topic
+
+
+def test_query_field_path_index_and_unknown(replay_recorded, tmp_path: Path, capsys) -> None:
+    import query_result
+
+    result, res_path = _pipeline("00700_hk", tmp_path)
+    assert query_result.field_value(result, "plan.long.stop_loss_barrier") == result["plan"]["long"]["stop_loss_barrier"]
+    assert query_result.main(["--result", str(res_path), "scenarios.active[0]"]) == 0
+    assert json.loads(capsys.readouterr().out) == result["scenarios"]["active"][0]
+    assert query_result.main(["--result", str(res_path), "plan.nope"]) == 2
+    err = json.loads(capsys.readouterr().out)["error"]
+    assert err["code"] == "INVALID_ARGUMENT" and "可用主题" in err["message"] and "risk" in err["message"]
+    assert query_result.main(["--result", str(res_path), "backtest"]) == 2  # 未带回测
+    capsys.readouterr()
+
+
+def test_query_explain_returns_one_section(capsys) -> None:
+    import query_result
+
+    assert query_result.main(["--explain", "plan.long.stop_loss_barrier"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("## `plan`") and "## `volatility_range`" not in out
+    assert query_result.main(["--explain", "market_context.structure.channel"]) == 0
+    assert capsys.readouterr().out.startswith("### `market_context.structure`")
+    assert query_result.main(["--explain", "backtest.all_long_signals"]) == 0
+    assert capsys.readouterr().out.startswith("## `*_backtest.json`")
+
+
+def test_query_formula_sections_and_errors(capsys) -> None:
+    import query_result
+
+    assert query_result.main(["--formula", "浪型"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("## 1.1 结构层轨道、浪型计数与三条推演") and "## 2. " not in out
+    assert query_result.main(["--formula", "scripts"]) == 0  # 4 个小节：只列标题
+    assert capsys.readouterr().out.startswith("匹配到多个小节")
+    assert query_result.main(["--formula", "zzz不存在"]) == 2
+    assert "全部标题" in json.loads(capsys.readouterr().out)["error"]["message"]
+
+
+@pytest.mark.slow
+def test_query_backtest_topic_finds_file_beside_result(replay_recorded, tmp_path: Path, capsys) -> None:
+    import query_result
+
+    _, res_path = _pipeline("600519_equity_backtest", tmp_path)
+    assert query_result.main(["--result", str(res_path), "backtest"]) == 0
+    assert capsys.readouterr().out.startswith("## 7. 历史计划回放回测")
