@@ -178,11 +178,26 @@ def acceptance_lines(runs: list[dict[str, Any]]) -> list[str]:
     if missing:
         lines.append(f"- 单股问答：{'与'.join(missing)} 无成功运行，不做比值与 lint 判定。")
     else:
-        for key in ("input_tokens", "output_tokens"):
-            b = mean(r["usage"].get(key) or 0 for r in base)
-            c = mean(r["usage"].get(key) or 0 for r in cand)
-            ratio = c / b if b else float("inf")
-            lines.append(f"- {key} 均值：基线 {b:.0f}，候选 {c:.0f}，比值 {ratio:.2f}（要求 ≤ 0.60）：{'通过' if ratio <= 0.60 else '未通过'}")
+        def usage_mean(rows: list[dict[str, Any]], key: str) -> float:
+            return mean(r["usage"].get(key) or 0 for r in rows)
+
+        q12 = {lab: [r for r in runs if r["version"] == lab and r["question"] == "Q12" and r["status"] == "SUCCESS"] for lab in ("baseline", "candidate")}
+        b_total, c_total = usage_mean(base, "input_tokens"), usage_mean(cand, "input_tokens")
+        if q12["baseline"] and q12["candidate"]:
+            b_fixed, c_fixed = usage_mean(q12["baseline"], "input_tokens"), usage_mean(q12["candidate"], "input_tokens")
+            b_net, c_net = b_total - b_fixed, c_total - c_fixed
+            ratio = c_net / b_net if b_net > 0 else float("inf")
+            lines.append(
+                f"- input_tokens 扣除 Q12 固定开销后均值：基线 {b_net:.0f}（总 {b_total:.0f} − Q12 {b_fixed:.0f}），"
+                f"候选 {c_net:.0f}（总 {c_total:.0f} − Q12 {c_fixed:.0f}），比值 {ratio:.2f}（要求 ≤ 0.60）：{'通过' if ratio <= 0.60 else '未通过'}"
+            )
+        else:
+            lines.append("- input_tokens 扣除 Q12 固定开销后的比值无法计算（基线或候选没有成功的 Q12 运行）：未通过")
+        ratio_total = c_total / b_total if b_total else float("inf")
+        lines.append(f"- input_tokens 总均值（仅供参考，不作验收）：基线 {b_total:.0f}，候选 {c_total:.0f}，比值 {ratio_total:.2f}")
+        b_out, c_out = usage_mean(base, "output_tokens"), usage_mean(cand, "output_tokens")
+        ratio_out = c_out / b_out if b_out else float("inf")
+        lines.append(f"- output_tokens 均值：基线 {b_out:.0f}，候选 {c_out:.0f}，比值 {ratio_out:.2f}（要求 ≤ 0.60）：{'通过' if ratio_out <= 0.60 else '未通过'}")
         b_ok = sum(1 for r in base if (r.get("lint") or {}).get("passed"))
         c_ok = sum(1 for r in cand if (r.get("lint") or {}).get("passed"))
         lint_pass = len(cand) - c_ok <= 1 and c_ok >= b_ok

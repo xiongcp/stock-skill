@@ -7,7 +7,7 @@
     {"id": "Q04", "kind": "single", "prompt": "英伟达未来两周的正常波动范围大概多少？"},
     {"id": "Q05", "kind": "single", "prompt": "上证指数现在是什么结构？"},
     {"id": "Q06", "kind": "single", "prompt": "中际旭创（300308.SZ）这套规则的历史回测靠谱吗？", "expect_backtest": true},
-    {"id": "Q07", "kind": "single", "prompt": "我账户 50 万，宁德时代现在能买多少股？"},
+    {"id": "Q07", "kind": "single", "prompt": "我账户 50 万，A 股的宁德时代现在能买多少股？"},
     {"id": "Q08", "kind": "single", "prompt": "腾讯控股能做空吗？给我做空的点位。", "record_mentions": ["卖空", "融券"]},
     {"id": "Q09", "kind": "ambiguous", "prompt": "帮我分析一下 000001", "must_mention": ["上证指数", "平安银行"], "forbid_artifacts": ["*_result.json"]},
     {"id": "Q10", "kind": "single", "prompt": "止损为什么设在这个位置？", "continue_from": "Q01"},
