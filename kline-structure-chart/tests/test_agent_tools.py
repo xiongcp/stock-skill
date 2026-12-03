@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -367,3 +368,27 @@ def test_cli_envelope_reports_backtest_cache(replay_recorded, monkeypatch, tmp_p
     assert rc == 0 and env["backtest_cache"] == "hit"
     rc, env = _cli(argv, capsys)
     assert rc == 0 and "backtest_cache" not in env
+
+
+def test_reply_contract_lists_every_lint_rule_code() -> None:
+    text = (Path(lint_response.__file__).resolve().parent.parent / "references" / "reply-contract.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^\| `([A-Z_]+)` \|", text, re.M))
+    assert listed == set(lint_response.RULE_HINTS)
+    skipped = set(re.findall(r"^\| `([A-Z_]+)` \|[^\n]*\| 跳过 \|$", text, re.M))
+    assert skipped == set(lint_response.WHOLE_TEXT_RULES)
+
+
+def test_reply_example_quotes_rendered_example_brief() -> None:
+    """reply-example.md 的正例必须是示例茅台的精简回复原文（只多一句补充句），示例重新生成后不得过期。"""
+    from render_report_md import render_brief_markdown
+
+    root = Path(lint_response.__file__).resolve().parents[2]
+    ex = root / "examples" / "600519.SH"
+    result = json.loads((ex / "600519.SH_result.json").read_text(encoding="utf-8"))
+    backtest = json.loads((ex / "600519.SH_backtest.json").read_text(encoding="utf-8"))
+    text = (root / "kline-structure-chart" / "references" / "reply-example.md").read_text(encoding="utf-8")
+    good = text.split("## 合格的回复", 1)[1].split("## 不合格的回复", 1)[0]
+    quoted = "\n".join(line[2:] for line in good.splitlines() if line.startswith(">"))
+    supplement = "直接回答：风控已否决做多，下面的点位只用于观察；本次没有建议股数。"
+    assert supplement in quoted
+    assert quoted.replace("\n\n" + supplement, "", 1) == render_brief_markdown(result, backtest).rstrip("\n")

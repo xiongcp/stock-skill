@@ -89,7 +89,7 @@
 
 - 不输出任何概率、胜率或频率数字：规则分、状态分、情景状态都不是概率；推演路径只写"触发条件 → 目标位 → 失效条件"。
 - 唯一例外是回测成交胜率（`backtest.all_long_signals` / `long_confirmed` / `watch_long_setup` 的 `win_rate_pct`）：必须带 Wilson 95% 区间与成交笔数，并说明它是这套规则在该标的上已发生成交的统计，不是未来上涨概率；少于 30 笔时转述 `sample_size_warning`。
-- 用户追问"概率是多少"时，说明本技能不提供方向概率，可以给的是触发 / 失效条件和 `volatility_range` 的正常波动范围。规则详见 `SKILL.md` 的"对外表述与概率规则"一节。
+- 用户追问"概率是多少"时，说明本技能不提供方向概率，可以给的是触发 / 失效条件和 `volatility_range` 的正常波动范围。规则详见 `references/reply-contract.md` 第 3 节。
 
 ## 12. 不同市场板块与涨跌幅制度的差异化解读
 

@@ -38,13 +38,11 @@ def test_est_counts_cjk_as_one_and_others_by_3_2() -> None:
     assert est("茅台 NVDA") == round(2 + 5 / 3.2)
 
 
-@pytest.mark.xfail(strict=True, reason="任务 10 重写 SKILL.md 后达标")
 def test_skill_description_budget() -> None:
     fields, _ = _frontmatter()
     assert est(str(fields["description"])) <= BUDGETS["description"]
 
 
-@pytest.mark.xfail(strict=True, reason="任务 10 重写 SKILL.md 后达标")
 def test_skill_body_budget() -> None:
     _, body = _frontmatter()
     assert est(body) <= BUDGETS["skill_body"]
