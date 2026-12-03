@@ -114,6 +114,7 @@ kline-structure-chart/
     ├── test_report_and_metadata.py   # 代码校验、行情快照元数据（简称/ST/每手股数）与 Markdown 报告
     ├── test_brief_report.py          # 报告按节拆分后逐字节不变（examples/ 四个示例）与精简回复 *_brief.md 的合规、必备项
     ├── test_tools.py                 # 名称转代码（录制回放）、doctor 离线自检、插件市场清单与 install.sh 语法
+    ├── test_agent_tools.py           # Agent 工具：名称自动解析、lint 片段模式与 JSON 输出、查询工具、股票池与告警摘要、回测缓存
     ├── test_market_structure.py      # 大盘结构与周期层：阶段规则、对齐关系、决策不变、契约与呈现（录制真实行情）
     ├── test_tested_zones.py          # 多次测试价区：固定样例、性质与边界、决策不变、报告与看板呈现（录制真实行情）
     ├── test_v6_contract.py           # v6 输出契约：去预测化、schema、体积预算与命令行信封

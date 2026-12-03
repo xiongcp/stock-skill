@@ -18,22 +18,6 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = SKILL_DIR.parent
 
 
-@pytest.fixture
-def replay_search(monkeypatch: pytest.MonkeyPatch) -> None:
-    """用 tests/record_fixtures.py 录制的腾讯证券搜索原始响应回放。"""
-    recorded = {}
-    for path in (RECORDED_DIR / "tencent_search").glob("*.json"):
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        recorded[payload["query"]] = payload["raw"]
-
-    def fake(query: str) -> str:
-        if query not in recorded:
-            raise RuntimeError(f"search not recorded: {query}")
-        return recorded[query]
-
-    monkeypatch.setattr(resolve_symbol, "fetch_tencent_search_raw", fake)
-
-
 @pytest.mark.parametrize(
     ("query", "symbol", "asset_type"),
     [

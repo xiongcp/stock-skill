@@ -16,6 +16,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 import analyze_and_forecast  # noqa: E402
 import data_gateway  # noqa: E402
 import render_structure_chart  # noqa: E402
+import resolve_symbol  # noqa: E402
 
 _PIPELINE_SESSION_CACHE: dict[tuple, tuple[dict, Path]] = {}
 _ORIG_RUN_PIPELINE = analyze_and_forecast.run_pipeline
@@ -160,6 +161,22 @@ def replay_recorded(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.Te
         if mod is not None and "test_" in mod_name and hasattr(mod, "run_pipeline"):
             monkeypatch.setattr(mod, "run_pipeline", cached_run_pipeline)
     fixture_patch_count[0] = len(monkeypatch._setattr)
+
+
+@pytest.fixture
+def replay_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    """用 tests/record_fixtures.py 录制的腾讯证券搜索原始响应回放。"""
+    recorded = {}
+    for path in (RECORDED_DIR / "tencent_search").glob("*.json"):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        recorded[payload["query"]] = payload["raw"]
+
+    def fake(query: str) -> str:
+        if query not in recorded:
+            raise RuntimeError(f"search not recorded: {query}")
+        return recorded[query]
+
+    monkeypatch.setattr(resolve_symbol, "fetch_tencent_search_raw", fake)
 
 
 def load_v6(report: dict) -> tuple[dict, dict]:

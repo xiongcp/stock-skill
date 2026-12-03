@@ -314,8 +314,8 @@ def test_default_benchmark_itself_needs_no_external_benchmark(replay_recorded, t
 @pytest.mark.parametrize(
     ("args", "code", "exit_code", "message"),
     [
-        (["--symbol", "600519"], "INVALID_ARGUMENT", 2, "Cannot resolve market"),
-        (["--symbol", "000001"], "INVALID_ARGUMENT", 2, "Ambiguous symbol"),
+        (["--symbol", "600519", "--offline"], "INVALID_ARGUMENT", 2, "Cannot resolve market"),
+        (["--symbol", "000001", "--offline"], "INVALID_ARGUMENT", 2, "Ambiguous symbol"),
         (["--symbol", "600519.SH", "--days", "30"], "INVALID_ARGUMENT", 2, "--days must be between 60 and 500"),
         (["--symbol", "600519.SH", "--offline"], "DATA_UNAVAILABLE", 3, "网络已禁用"),
     ],

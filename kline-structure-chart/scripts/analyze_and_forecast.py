@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import resolve_symbol
 from analysis import analyze_bundle
 from contract_v6 import SCHEMA_VERSION, artifact_files, build_chart_data, build_result
 from contracts import (
@@ -30,7 +31,7 @@ from contracts import (
 )
 from data_gateway import load_bundle, load_compare_series
 from evaluation import run_causal_replay_audit, run_plan_backtest
-from market_rules import price_decimals, round_to_tick
+from market_rules import price_decimals, resolve_instrument, round_to_tick
 from render_html import render_html
 from render_report_md import render_brief_markdown, render_report_markdown
 from render_structure_chart import render as render_png_chart
@@ -45,11 +46,28 @@ EXIT_INSUFFICIENT_HISTORY = 4
 _ENVELOPE_VERDICT_KEYS = ("action", "action_cn", "risk_veto", "veto_reasons", "rule_score", "rating_cn", "headline_cn")
 
 
-def _fail(code: str, message: str, exit_code: int) -> int:
+def _fail(code: str, message: str, exit_code: int, candidates: list[dict[str, Any]] | None = None) -> int:
     # 标准输出给 agent 解析的 JSON；stderr 保留 [CODE] 前缀，兼容按文字前缀判断的旧调用方
-    print(json.dumps({"status": "error", "error": {"code": code, "message": message}}, ensure_ascii=False))
+    error: dict[str, Any] = {"code": code, "message": message}
+    if candidates is not None:
+        error["candidates"] = candidates
+    print(json.dumps({"status": "error", "error": error}, ensure_ascii=False))
     print(f"[{code}] {message}", file=sys.stderr)
     return exit_code
+
+
+_RESOLVE_TRIGGERS = ("Cannot resolve market", "Ambiguous symbol")
+
+
+def _needs_name_resolution(symbol: str, market: str | None, asset_type: str | None) -> bool:
+    """名称（非 ASCII）或无法直接识别的代码才走搜索；完整代码保持原路径。"""
+    if not symbol.isascii():
+        return True
+    try:
+        resolve_instrument(symbol, market=market, asset_type=asset_type)
+    except ValueError as exc:
+        return str(exc).startswith(_RESOLVE_TRIGGERS)
+    return False
 
 
 def run_pipeline(
@@ -233,6 +251,17 @@ def main(argv: list[str] | None = None) -> int:
         req["as_of"] = args.as_of
 
     try:
+        resolved: dict[str, Any] | None = None
+        if not (args.offline or args.input) and _needs_name_resolution(args.symbol, args.market, args.asset_type):
+            found = resolve_symbol.resolve(args.symbol, market=args.market, asset_type=args.asset_type)
+            if found["status"] != "RESOLVED":
+                candidates = [{k: c[k] for k in ("symbol", "name", "market", "asset_type")} for c in found["candidates"]]
+                return _fail("INVALID_ARGUMENT", "匹配到多个证券，请让用户选择", EXIT_INVALID_ARGUMENT, candidates=candidates)
+            # 只用解析出的代码、市场与类型；名称与 ST 状态仍由流水线按 --as-of 截面判定
+            req["symbol"] = found["symbol"]
+            req["market"] = found["market"]  # type: ignore[typeddict-item]
+            req["asset_type"] = found["asset_type"]  # type: ignore[typeddict-item]
+            resolved = {k: found[k] for k in ("query", "symbol", "name", "market", "asset_type", "source")}
         run_kwargs: dict[str, Any] = {
             "output_dir": Path(args.output_dir),
             "input_path": Path(args.input) if args.input else None,
@@ -263,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
         "files": result["files"],
         "brief": Path(report["rendered_paths"]["brief_md"]).read_text(encoding="utf-8"),
     }
+    if resolved:
+        envelope["resolved"] = resolved
     print(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")))
     return 0
 
