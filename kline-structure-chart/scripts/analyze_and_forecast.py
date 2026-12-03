@@ -32,7 +32,7 @@ from data_gateway import load_bundle, load_compare_series
 from evaluation import run_causal_replay_audit, run_plan_backtest
 from market_rules import price_decimals, round_to_tick
 from render_html import render_html
-from render_report_md import render_report_markdown
+from render_report_md import render_brief_markdown, render_report_markdown
 from render_structure_chart import render as render_png_chart
 from structure import compute_structure_layer
 
@@ -164,6 +164,8 @@ def run_pipeline(
     paths["chart_data_json"].write_text(json.dumps(chart, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     # 面向回答的中文 Markdown 报告：数字全部取自 result.json，供 agent 直接转述
     paths["report_md"].write_text(render_report_markdown(result, bt_payload), encoding="utf-8")
+    # 精简回复：必备项按序输出、构造即合规，Agent 原样发送（规格 2026-12-02 第 4.2 节）
+    paths["brief_md"].write_text(render_brief_markdown(result, bt_payload), encoding="utf-8")
     return report
 
 
@@ -259,8 +261,9 @@ def main(argv: list[str] | None = None) -> int:
         "verdict": {k: result["verdict"][k] for k in _ENVELOPE_VERDICT_KEYS},
         "quality": {k: result["quality"][k] for k in ("status", "warnings", "notes")},
         "files": result["files"],
+        "brief": Path(report["rendered_paths"]["brief_md"]).read_text(encoding="utf-8"),
     }
-    print(json.dumps(envelope, ensure_ascii=False, indent=2))
+    print(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")))
     return 0
 
 

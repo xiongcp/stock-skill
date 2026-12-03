@@ -282,7 +282,7 @@ uv run --directory kline-structure-chart pytest -q
 uv run --directory kline-structure-chart python scripts/analyze_and_forecast.py --market CN --symbol 600519.SH --output-dir artifacts/smoke
 ```
 
-失败时脚本以非零码退出：`[DATA_UNAVAILABLE]` 表示取不到真实行情，`[INVALID_ARGUMENT]` 表示代码或参数有误，`[INSUFFICIENT_HISTORY]`（退出码 4）表示已收盘K线不足（见第 8 节）。成功时退出码为 0，`kline-structure-chart/artifacts/smoke/` 下会出现 `600519.SH_report.md`、`600519.SH_result.json`、`600519.SH_chart_data.json`、`600519.SH_preview.png`、`600519.SH_dashboard.html` 五个文件。
+失败时脚本以非零码退出：`[DATA_UNAVAILABLE]` 表示取不到真实行情，`[INVALID_ARGUMENT]` 表示代码或参数有误，`[INSUFFICIENT_HISTORY]`（退出码 4）表示已收盘K线不足（见第 8 节）。成功时退出码为 0，`kline-structure-chart/artifacts/smoke/` 下会出现 `600519.SH_brief.md`、`600519.SH_report.md`、`600519.SH_result.json`、`600519.SH_chart_data.json`、`600519.SH_preview.png`、`600519.SH_dashboard.html` 六个文件。
 
 ---
 
@@ -425,6 +425,7 @@ uv run --directory kline-structure-chart python scripts/check_alerts.py \
 | 文件 | 内容 |
 | --- | --- |
 | `*_report.md` | 中文分析报告，依次为：数据说明、风控否决、结论、大盘、未来正常波动范围、风控计划、结构与条件推演（含多次测试价区）、形态证据、回测、文件路径、免责声明。数字全部取自 `*_result.json` |
+| `*_brief.md` | 精简回复：数据、大盘、正常波动范围、风控、结构（含规则分口径）、回测一行（有回测时）、可追问主题与免责声明，数字与报告同源，可直接通过 `lint_response.py`；命令行信封的 `brief` 字段就是它的全文 |
 | `*_result.json` | v6 稳定契约（≤ 80 KB，通过 `assets/analysis.schema.json` 全量校验） |
 | `*_chart_data.json` | K 线序列（含 `1D/1W/1M` 扩展指标、除权除息 `D/S` 事件、可选对比曲线、回测资金曲线、回放快照等渲染数据）；不是稳定接口 |
 | `*_preview.png` | 1920×1160 结构推演图；数据有问题时带红色告警和水印 |

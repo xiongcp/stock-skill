@@ -33,6 +33,7 @@ def artifact_files(safe_sym: str, has_backtest: bool) -> dict[str, str]:
         "preview_png": f"{safe_sym}_preview.png",
         "dashboard_html": f"{safe_sym}_dashboard.html",
         "report_md": f"{safe_sym}_report.md",
+        "brief_md": f"{safe_sym}_brief.md",
     }
     if has_backtest:
         files["backtest_json"] = f"{safe_sym}_backtest.json"

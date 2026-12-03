@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 新增（Agent 调用省 token：阶段 1）
+
+- **契约变更（新增稳定字段）**：`files.brief_md`（精简回复 `*_brief.md`，必备项按回复契约顺序输出，构造即通过 `lint_response.py`）。
+- 命令行成功信封新增 `brief`（精简回复全文），并改为紧凑 JSON 输出（字段不变，只省空白）。
+
 ### 新增（TradingView 级看盘终端、扩展指标库、Watchlist 批量扫描与条件告警）
 
 - **契约变更（新增实验字段，`x-stability: experimental`）**：

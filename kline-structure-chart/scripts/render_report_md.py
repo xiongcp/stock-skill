@@ -732,3 +732,157 @@ def render_report_markdown(
     lines += files_lines(result)
     lines += disclaimer_lines()
     return "\n".join(lines)
+
+
+BRIEF_TOPICS_CN = "区间逐日表、大盘结构与周期、多情景、争夺价位、浪型、多次测试价区、SMC、多周期矩阵"
+LIMIT_20_NOTE_CN = "- ±20% 涨跌幅品种日内波动大：偏离 EMA20 超过 2 倍 ATR14 或 RSI14 ≥ 70 时不追高，执行以入场区与移动保本规则为准。"
+WEAK_BOUNCE_NOTE_CN = "- 弱市超跌反弹：单凭超卖在左侧抄底可能遇到超卖再超卖，需等日线收阳并站上触发位后再确认。"
+
+
+def _weak_market(result: dict[str, Any]) -> bool:
+    """弱市：缺基准、基准状态分 < 35，或收盘与 MA20 都在 MA60 下方。"""
+    ctx = result.get("market_context") or {}
+    if ctx.get("benchmark_missing") or float(ctx.get("regime_score") or 0.0) < 35:
+        return True
+    trend = (result.get("indicators") or {}).get("trend") or {}
+    sma20, sma60 = trend.get("sma20"), trend.get("sma60")
+    close = float((result.get("structure") or {}).get("last_close") or 0.0)
+    return sma20 is not None and sma60 is not None and close < float(sma60) and float(sma20) < float(sma60)
+
+
+def render_brief_markdown(result: dict[str, Any], backtest: dict[str, Any] | None = None) -> str:
+    """精简回复（规格 2026-12-02 第 4.2 节）：必备项按序输出，数字与报告同源，构造即通过 lint_response。"""
+    meta, quality = result["meta"], result["quality"]
+    title = f"**{meta['name']}（{meta['symbol']}）K 线结构分析 · 精简版**"
+    if quality["status"] == "UNAVAILABLE":
+        return "\n".join([title, "", "数据不可用，不提供任何价位、区间与结论。", "", *disclaimer_lines()])
+    price = price_formatter(result)
+    verdict = result.get("verdict") or {}
+    ctx = result.get("market_context") or {}
+    st = result.get("structure") or {}
+    plan_all = result.get("plan") or {}
+    plan = plan_all.get("long") or {}
+    vr = result["volatility_range"]
+    sc = result.get("scenarios") or {}
+    lines = [title, ""]
+
+    # 1. 置顶：否决在前（保证落在前 250 字内），PARTIAL 在后
+    partial_prefix, veto_prefix = top_prefixes(result)
+    for prefix in (veto_prefix, partial_prefix):
+        if prefix:
+            lines += [prefix, ""]
+
+    # 2. 数据
+    adj = ADJUSTMENT_CN.get(meta.get("adjustment"), meta.get("adjustment"))
+    data = f"**数据**：数据截至 {meta['as_of']}（数据源 {meta['data_source']}，{adj}，质量 {quality['status']}）。"
+    if ctx.get("benchmark_lag_sessions"):
+        bench_date, rs_date, _ = bench_dates(ctx)
+        data += f"{bench_date}{rs_date}基准待同日确认：基准分只作历史参考，暂停新增做多确认。"
+    lines += [data] + [f"- {n}" for n in quality.get("notes") or []] + [""]
+
+    # 3. 大盘
+    if ctx.get("benchmark_missing"):
+        market = (
+            f"**大盘**：缺少大盘基准行情，无法评估大盘状态与相对强弱，风控已据此否决做多确认；"
+            f"标的自身 {ctx['regime_label_cn']}，状态分 {ctx['regime_score']:.1f} / 100。"
+        )
+    elif ctx["index_symbol"].upper() == meta["symbol"].upper():
+        market = f"**大盘**：标的本身即市场基准，{ctx['regime_label_cn']}，状态分 {ctx['regime_score']:.1f} / 100；不计算相对强弱。"
+    else:
+        rs = float(ctx["relative_strength_vs_index"])
+        rs_text = "跑赢基准" if rs > 1 else ("跑输基准" if rs < 1 else "与基准持平")
+        market = (
+            f"**大盘**：基准 {ctx['index_name']}（{ctx['index_symbol']}）处于{ctx['regime_label_cn']}，"
+            f"状态分 {ctx['regime_score']:.1f} / 100（低于 35 时风控否决做多）；近 20 日相对强弱 {rs:.4f}（{rs_text}）。"
+        )
+    lines += [market, ""]
+
+    # 4. 正常波动范围
+    audit = vr["calibration_audit"]
+    promoted = "已达标" if vr["promotion_status"] == "PROMOTED" else "校准观察期"
+    lines += [
+        f"**正常波动范围**：未来 {vr['horizon_bars']} 日 80% 区间 {price(vr['q10'][-1])} ~ {price(vr['q90'][-1])}，"
+        f"中枢 q50 = {price(vr['q50'][-1])}（就是最新收盘价，只描述波动幅度，不含方向预测）；"
+        f"历史样本外实测覆盖率 50% 区间 {_pct(audit['nominal_50pct_empirical_coverage'])}、"
+        f"80% 区间 {_pct(audit['nominal_80pct_empirical_coverage'])}，约 {audit['effective_independent_samples']} 个独立样本，状态：{promoted}。",
+        "",
+    ]
+
+    # 5. 风控
+    rules = plan["market_microstructure"]
+    lines += [
+        f"**风控**：{RISK_LEAD_CN}",
+        f"- {plan_zone_label(result)} {price(plan['entry_zone'][0])} ~ {price(plan['entry_zone'][1])}，"
+        f"止损 {price(plan['stop_loss_barrier'])}，TP1 {price(plan['take_profit_1'])}，TP2 {price(plan['take_profit_2'])}，"
+        f"时间屏障 {plan['time_barrier_bars']} 根 K 线，扣费后盈亏比 {plan['risk_reward_ratio']:.2f}。",
+    ]
+    lines += sizing_lines(result)
+    if not verdict.get("risk_veto"):
+        lines += ratchet_lines(result, price)
+    lines += rating_note_lines(result)
+    defense = plan_all.get("holder_defense") or {}
+    if defense.get("available"):
+        lines += ["- 已持有时的防守规则（完整计划可追问）："] + [f"  - {r}" for r in defense["rules"][:2]]
+    limit = rules.get("daily_price_limit_pct")
+    if limit is not None and abs(float(limit) - 0.20) < 1e-9:
+        lines += [LIMIT_20_NOTE_CN]
+    if _weak_market(result) and any(s.get("id") == "OVERSOLD_BOUNCE" for s in sc.get("active") or []):
+        lines += [WEAK_BOUNCE_NOTE_CN]
+    lines += anti_quant_lines(result) + [""]
+
+    # 6. 结构
+    sp, wedge = sc["paths"], st["channel"]
+    mr = (verdict.get("rule_detail") or {}).get("regime_adjustment") or {}
+    lines += [
+        f"**结构**：{STRUCTURE_LEAD_CN}当前结构（近 120 日）：{wedge['pattern']}，{wedge['status_text']}。",
+        f"- 上攻：{sp['bull']['trigger']} → 目标 {price(sp['bull']['target_price'])}（{sp['bull']['target_source']}）；失效：{sp['bull']['invalidation']}。",
+        f"- 震荡：{sp['neutral']['condition']}，区间 {price(sp['neutral']['range'][0])} ~ {price(sp['neutral']['range'][1])}。",
+        f"- 下探：{sp['bear']['trigger']} → 目标 {price(sp['bear']['target_price'])}（{sp['bear']['target_source']}）；失效：{sp['bear']['invalidation']}。",
+        f"- 规则分：**{verdict['rule_score']:.1f} / 100**（{verdict['rating_cn']}）。这是确定性规则加权分，不是胜率，也不是上涨概率。",
+    ]
+    if mr.get("applied"):
+        lines += [f"- {mr['note_cn']}。"]
+    lines += [f"- 当前评级「{verdict['action_cn']}」（{verdict['setup_label_cn']}）。", ""]
+
+    # 7. 回测（有回测时）
+    if backtest:
+        bt = backtest.get("backtest") or {}
+        row = bt.get("all_long_signals") or {}
+        bh = bt.get("buy_and_hold_return_pct", 0)
+        if row.get("trades"):
+            ci = row.get("win_rate_95ci_pct")
+            ci_text = f"（95% 区间 {ci[0]:.1f}% ~ {ci[1]:.1f}%）" if ci else ""
+            lines += [
+                f"**回测**：全部做多信号成交 {row['trades']} 笔，回测胜率 {row['win_rate_pct']:.1f}%{ci_text}，"
+                f"累计收益 {row['cumulative_return_pct']:.2f}%，同期买入持有 {bh:.2f}%；这是这套规则在本标的上已发生成交的统计，不是未来上涨概率。"
+            ]
+        else:
+            lines += [f"**回测**：全部做多信号没有成交，没有胜率统计；同期买入持有 {bh:.2f}%。"]
+        if bt.get("sample_size_warning"):
+            lines += [f"- 样本提示：{bt['sample_size_warning']}。"]
+        ic = bt.get("rule_score_ic") or {}
+        if ic:
+            ic_text = "—" if ic.get("spearman") is None else f"{ic['spearman']:.3f}"
+            lines += [
+                f"- 规则分与未来 {ic['forward_horizon_bars']} 日收益的秩相关 IC = {ic_text}"
+                f"（{ic['decisions']} 个决策日，约 {ic['effective_independent_samples']} 个独立样本）：{ic['verdict']}。"
+            ]
+        ma = bt.get("market_attribution")
+        if ma and ma.get("available"):
+            ci = ma.get("mean_excess_95ci_pct")
+            ci_text = f"（95% 区间 {ci[0]:.2f}% ~ {ci[1]:.2f}%）" if ci else ""
+            lines += [
+                f"- 大盘贡献拆解（基准 {ma['benchmark_symbol']}）：单笔平均净收益 {ma['mean_net_return_pct']:.3f}%，"
+                f"同期基准平均收益 {ma['mean_benchmark_hold_return_pct']:.3f}%，相对基准的超额 {ma['mean_excess_vs_benchmark_pct']:.3f}%{ci_text}；"
+                "这是相对同期基准，不是相对随机选股。"
+            ]
+        elif ma:
+            lines += [f"- 大盘贡献拆解：未计算（{ma.get('reason_cn')}）。"]
+        lines += [""]
+
+    # 8. 可继续追问；9. 免责声明
+    topics = BRIEF_TOPICS_CN + ("、做空计划" if meta["market"] in ("HK", "US") and meta["asset_type"] != "index" else "")
+    files = result.get("files") or {}
+    refs = "，".join(f"{label} `{files[key]}`" for key, label in (("report_md", "完整报告"), ("dashboard_html", "交互看板")) if files.get(key))
+    lines += [f"**可继续追问**：{topics}。{refs}。", ""]
+    return "\n".join(lines + disclaimer_lines())

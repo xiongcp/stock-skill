@@ -282,7 +282,7 @@ Finally a real analysis over the network:
 uv run --directory kline-structure-chart python scripts/analyze_and_forecast.py --market CN --symbol 600519.SH --output-dir artifacts/smoke
 ```
 
-On failure the script exits non-zero: `[DATA_UNAVAILABLE]` means real data could not be fetched, `[INVALID_ARGUMENT]` means the ticker or an argument is wrong, `[INSUFFICIENT_HISTORY]` (exit code 4) means there are not enough closed bars (see section 8). On success the exit code is 0 and `kline-structure-chart/artifacts/smoke/` contains five files: `600519.SH_report.md`, `600519.SH_result.json`, `600519.SH_chart_data.json`, `600519.SH_preview.png` and `600519.SH_dashboard.html`.
+On failure the script exits non-zero: `[DATA_UNAVAILABLE]` means real data could not be fetched, `[INVALID_ARGUMENT]` means the ticker or an argument is wrong, `[INSUFFICIENT_HISTORY]` (exit code 4) means there are not enough closed bars (see section 8). On success the exit code is 0 and `kline-structure-chart/artifacts/smoke/` contains six files: `600519.SH_brief.md`, `600519.SH_report.md`, `600519.SH_result.json`, `600519.SH_chart_data.json`, `600519.SH_preview.png` and `600519.SH_dashboard.html`.
 
 ---
 
@@ -425,6 +425,7 @@ uv run --directory kline-structure-chart python scripts/check_alerts.py \
 | File | Content |
 | --- | --- |
 | `*_report.md` | Chinese analysis report, in order: data notes, risk veto, conclusion, market, future normal volatility range, risk plan, structure and conditional scenarios (including tested price zones), pattern evidence, backtest, file paths, disclaimer. Every number comes from `*_result.json` |
+| `*_brief.md` | Concise reply: data, market, normal volatility range, risk plan, structure (with the rule-score caveat), a one-line backtest summary (when backtested), follow-up topics and the disclaimer. Numbers come from the same source as the report and pass `lint_response.py` as written; the CLI envelope's `brief` field holds its full text |
 | `*_result.json` | v6 stable contract (≤ 80 KB, fully validated against `assets/analysis.schema.json`) |
 | `*_chart_data.json` | Bar series (`1D/1W/1M` extended indicators, corporate `D/S` events, optional compare overlay, backtest equity curve, replay snapshots and other rendering data); not a stable interface |
 | `*_preview.png` | 1920×1160 structure chart; carries a red warning banner and watermark when data has problems |

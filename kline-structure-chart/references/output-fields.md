@@ -298,6 +298,7 @@
 | `files.result_json` | 本文件 | 相对 `--output-dir` 的文件名 | 否 | stable | 回复末尾给出路径 |
 | `files.chart_data_json` | 渲染数据，非稳定接口 | 文件名 | 否 | stable | 不要引用其内容 |
 | `files.preview_png` / `dashboard_html` / `report_md` | PNG 结构推演图、离线交互看板、中文报告 | 文件名 | 否 | stable | 客户端能显示图片时内嵌 PNG，否则只给路径 |
+| `files.brief_md` | 精简回复（6.1.0 起）：必备项按回复契约顺序输出，可原样发给用户 | 文件名 | 否（6.0.0 生成的文件没有该键） | stable | Agent 默认原样发送；用户要完整分析时改发 `report_md` |
 | `files.backtest_json` | 回测结果，仅传 `--backtest` 时存在 | 文件名 | 否（无回测时不出现该键） | stable | 见本文件末节 |
 
 ## `reproducibility`

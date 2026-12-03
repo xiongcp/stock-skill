@@ -312,11 +312,14 @@ def test_cli_success_envelope(replay_recorded, tmp_path: Path, capsys) -> None:
 
     rc = main(["--market", "CN", "--symbol", "600519.SH", "--asset-type", "equity", "--output-dir", str(tmp_path)])
     assert rc == 0
-    env = json.loads(capsys.readouterr().out)
+    out = capsys.readouterr().out
+    env = json.loads(out)
     assert env["status"] == "ok" and env["schema_version"] == "6.0.0"
     assert set(env["verdict"]) == {"action", "action_cn", "risk_veto", "veto_reasons", "rule_score", "rating_cn", "headline_cn"}
     assert env["files"]["result_json"] == "600519.SH_result.json"
     assert (tmp_path / env["files"]["result_json"]).exists()
+    assert env["brief"] == (tmp_path / env["files"]["brief_md"]).read_text(encoding="utf-8")
+    assert out.count("\n") == 1  # 紧凑 JSON：整个信封只占一行
 
 
 def test_cli_insufficient_history_exit_code(replay_recorded, tmp_path: Path, capsys) -> None:
