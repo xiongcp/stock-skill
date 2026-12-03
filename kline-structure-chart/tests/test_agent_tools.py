@@ -215,3 +215,11 @@ def test_query_backtest_topic_finds_file_beside_result(replay_recorded, tmp_path
     _, res_path = _pipeline("600519_equity_backtest", tmp_path)
     assert query_result.main(["--result", str(res_path), "backtest"]) == 0
     assert capsys.readouterr().out.startswith("## 7. 历史计划回放回测")
+
+
+def test_query_field_path_digit_leading_key(replay_recorded, tmp_path: Path, capsys) -> None:
+    import query_result
+
+    result, res_path = _pipeline("00700_hk", tmp_path)
+    assert query_result.main(["--result", str(res_path), "indicators.mtf_technicals.1D"]) == 0
+    assert json.loads(capsys.readouterr().out) == result["indicators"]["mtf_technicals"]["1D"]

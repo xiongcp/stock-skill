@@ -25,7 +25,7 @@ SHORT_HINT = (
     "数字原样引用，并用 lint_response.py --text 校验。"
 )
 NO_DATA = "当前没有相关数据。"
-_PART_RE = re.compile(r"([A-Za-z_]\w*)((?:\[\d+\])*)")
+_PART_RE = re.compile(r"([^.\[\]]+)((?:\[\d+\])*)")
 
 
 def _compact(value: Any) -> str:
