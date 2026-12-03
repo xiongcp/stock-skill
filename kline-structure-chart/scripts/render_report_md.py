@@ -40,6 +40,34 @@ def _num(value: Any, digits: int = 2) -> str:
     return "—" if value is None else f"{float(value):.{digits}f}"
 
 
+def rs_label(rs: float) -> str:
+    return "跑赢基准" if rs > 1 else ("跑输基准" if rs < 1 else "与基准持平")
+
+
+def attribution_ci_text(ma: dict[str, Any]) -> str:
+    ci = ma.get("mean_excess_95ci_pct")
+    return f"（95% 区间 {ci[0]:.2f}% ~ {ci[1]:.2f}%）" if ci else ""
+
+
+def attribution_unavailable_line(ma: dict[str, Any]) -> str:
+    return f"- 大盘贡献拆解：未计算（{ma.get('reason_cn')}）。"
+
+
+def sample_warning_lines(bt: dict[str, Any]) -> list[str]:
+    return [f"- 样本提示：{bt['sample_size_warning']}。"] if bt.get("sample_size_warning") else []
+
+
+def ic_lines(bt: dict[str, Any]) -> list[str]:
+    ic = bt.get("rule_score_ic") or {}
+    if not ic:
+        return []
+    ic_text = "—" if ic.get("spearman") is None else f"{ic['spearman']:.3f}"
+    return [
+        f"- 规则分与未来 {ic['forward_horizon_bars']} 日收益的秩相关 IC = {ic_text}"
+        f"（{ic['decisions']} 个决策日，约 {ic['effective_independent_samples']} 个独立样本）：{ic['verdict']}。"
+    ]
+
+
 def _market_layer_lines(ctx: dict[str, Any], bench_decimals: int, subject: str = "个股") -> list[str]:
     """第 2 节的大盘结构、周期阶段、个股与大盘三段；数字全部取自 result.json 的 market_context。"""
 
@@ -285,7 +313,7 @@ def market_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[st
         ]
     else:
         rs = float(bench["relative_strength_vs_index"])
-        rs_text = "跑赢基准" if rs > 1 else ("跑输基准" if rs < 1 else "与基准持平")
+        rs_text = rs_label(rs)
         if bench_date:
             lines += [f"- {bench_date}{rs_date}{bench_scope}", ""]
         lines += [
@@ -646,8 +674,7 @@ def backtest_lines(backtest: dict[str, Any] | None) -> list[str]:
         ]
         ma = bt.get("market_attribution")
         if ma and ma.get("available"):
-            ci = ma.get("mean_excess_95ci_pct")
-            ci_text = f"（95% 区间 {ci[0]:.2f}% ~ {ci[1]:.2f}%）" if ci else ""
+            ci_text = attribution_ci_text(ma)
 
             def _grp(g: dict[str, Any]) -> str:
                 mean = g.get("mean_net_return_pct")
@@ -660,16 +687,8 @@ def backtest_lines(backtest: dict[str, Any] | None) -> list[str]:
                 "这是相对同期基准，不是相对随机选股；持有期大盘涨跌是事后变量，只用于拆解，不能用来择时。"
             ]
         elif ma:
-            lines += [f"- 大盘贡献拆解：未计算（{ma.get('reason_cn')}）。"]
-        if bt.get("sample_size_warning"):
-            lines += [f"- 样本提示：{bt['sample_size_warning']}。"]
-        ic = bt.get("rule_score_ic") or {}
-        if ic:
-            ic_text = "—" if ic.get("spearman") is None else f"{ic['spearman']:.3f}"
-            lines += [
-                f"- 规则分与未来 {ic['forward_horizon_bars']} 日收益的秩相关 IC = {ic_text}"
-                f"（{ic['decisions']} 个决策日，约 {ic['effective_independent_samples']} 个独立样本）：{ic['verdict']}。"
-            ]
+            lines += [attribution_unavailable_line(ma)]
+        lines += sample_warning_lines(bt) + ic_lines(bt)
         # action_forward_returns / rule_score_buckets 含「上涨占比」频率数字，属于维护者诊断字段，不进入面向用户的报告
         veto_counts = bt.get("veto_reason_counts") or {}
         if veto_counts:
@@ -790,7 +809,7 @@ def render_brief_markdown(result: dict[str, Any], backtest: dict[str, Any] | Non
         market = f"**大盘**：标的本身即市场基准，{ctx['regime_label_cn']}，状态分 {ctx['regime_score']:.1f} / 100；不计算相对强弱。"
     else:
         rs = float(ctx["relative_strength_vs_index"])
-        rs_text = "跑赢基准" if rs > 1 else ("跑输基准" if rs < 1 else "与基准持平")
+        rs_text = rs_label(rs)
         market = (
             f"**大盘**：基准 {ctx['index_name']}（{ctx['index_symbol']}）处于{ctx['regime_label_cn']}，"
             f"状态分 {ctx['regime_score']:.1f} / 100（低于 35 时风控否决做多）；近 20 日相对强弱 {rs:.4f}（{rs_text}）。"
@@ -858,26 +877,17 @@ def render_brief_markdown(result: dict[str, Any], backtest: dict[str, Any] | Non
             ]
         else:
             lines += [f"**回测**：全部做多信号没有成交，没有胜率统计；同期买入持有 {bh:.2f}%。"]
-        if bt.get("sample_size_warning"):
-            lines += [f"- 样本提示：{bt['sample_size_warning']}。"]
-        ic = bt.get("rule_score_ic") or {}
-        if ic:
-            ic_text = "—" if ic.get("spearman") is None else f"{ic['spearman']:.3f}"
-            lines += [
-                f"- 规则分与未来 {ic['forward_horizon_bars']} 日收益的秩相关 IC = {ic_text}"
-                f"（{ic['decisions']} 个决策日，约 {ic['effective_independent_samples']} 个独立样本）：{ic['verdict']}。"
-            ]
+        lines += sample_warning_lines(bt) + ic_lines(bt)
         ma = bt.get("market_attribution")
         if ma and ma.get("available"):
-            ci = ma.get("mean_excess_95ci_pct")
-            ci_text = f"（95% 区间 {ci[0]:.2f}% ~ {ci[1]:.2f}%）" if ci else ""
+            ci_text = attribution_ci_text(ma)
             lines += [
                 f"- 大盘贡献拆解（基准 {ma['benchmark_symbol']}）：单笔平均净收益 {ma['mean_net_return_pct']:.3f}%，"
                 f"同期基准平均收益 {ma['mean_benchmark_hold_return_pct']:.3f}%，相对基准的超额 {ma['mean_excess_vs_benchmark_pct']:.3f}%{ci_text}；"
                 "这是相对同期基准，不是相对随机选股。"
             ]
         elif ma:
-            lines += [f"- 大盘贡献拆解：未计算（{ma.get('reason_cn')}）。"]
+            lines += [attribution_unavailable_line(ma)]
         lines += [""]
 
     # 8. 可继续追问；9. 免责声明
