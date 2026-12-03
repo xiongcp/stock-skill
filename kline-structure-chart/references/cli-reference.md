@@ -1,6 +1,6 @@
 # 命令行参考
 
-本文件展开 `SKILL.md` 的"标准流程"一节，包括：全部命令行参数、名称解析、产物、命令行信封与退出码、回测缓存、查询与校验工具、股票池扫描与告警。命令都在技能根目录执行。不在该目录时，给 `uv run` 加 `--directory <技能目录>`，并把 `--output-dir` 设为绝对路径。
+本文件展开 `SKILL.md` 的"标准流程"一节，包括：全部命令行参数、名称解析、产物、命令行信封与退出码、回测缓存、查询与校验工具、股票池扫描与告警。命令都在技能根目录执行。不在该目录时，给 `uv run` 加 `--directory <技能目录>`，并把 `--output-dir` 设为绝对路径。Python 低于 3.12 时，请用户安装 Python 3.12+ 或 uv，不要用 sudo，也不要把依赖装进系统 Python。
 
 ## 1. 主命令 `scripts/analyze_and_forecast.py`
 
@@ -39,7 +39,7 @@ uv run python scripts/analyze_and_forecast.py --market US --symbol NVDA.US --ass
 ## 2. 名称与代码
 
 - `--symbol` 是完整代码（带 `.SH` / `.SZ` / `.BJ` / `.HK` / `.US` 后缀，或 `^HSI` 这类指数代码）时，直接分析。
-- `--symbol` 是名称、拼音或不带后缀的代码（"茅台"、"小米"、"000001"）时，主命令先用腾讯证券搜索解析。`--offline` 或 `--input` 时不解析。解析结果分四种：
+- `--symbol` 是名称、拼音或不带后缀的代码（"茅台"、"小米"、"000001"）时，主命令先用腾讯证券搜索解析。`--offline` 或 `--input` 时不解析。不带后缀的代码要原样传入，不要凭记忆补成 `.SH` / `.SZ` 等后缀，以免绕过多候选流程。解析结果分四种：
   - 唯一结果：继续分析，成功信封带 `resolved`；
   - 多个候选：退出码 2，`error.candidates` 列出候选，请用户选择，不替用户挑；
   - 找不到：退出码 2；
@@ -72,7 +72,7 @@ uv run python scripts/analyze_and_forecast.py --market US --symbol NVDA.US --ass
 | 3 | 同上，`code = DATA_UNAVAILABLE` | 真实行情或名称搜索取不到 |
 | 4 | 同上，`code = INSUFFICIENT_HISTORY` | 已收盘K线不足：上市太短、`--as-of` 太早，或数据源本次只返回了部分历史（可稍后重试） |
 
-数据质量不是 `OK` 时，PNG 和 HTML 都带红色告警横幅与水印。
+数据质量不是 `OK` 时，PNG 和 HTML 都带红色告警横幅与水印。PNG 渲染报 `no CJK font found` 时，按 `scripts/doctor.py` 的提示安装中文字体后重跑。
 
 ## 4. 回测缓存
 
@@ -122,7 +122,7 @@ uv run python scripts/lint_response.py --result <*_result.json> --text "<补充�
 uv run python scripts/lint_response.py --result <*_result.json> --response <回复文件或 ->
 ```
 
-- `--text` 是片段模式，只做句子级检查：价格白名单、概率与禁用措辞、测试次数措辞、否决下的买入建议、无仓位时的股数、浪型测算位当目标价、回测胜率口径、次日可达价域、未核验的持仓成交字段。它跳过整篇检查：免责声明、否决置顶、PARTIAL 与基准时效的前部披露、session-context 对账。片段模式不接受 `--session-context`。
+- `--text` 是片段模式，只做句子级检查：空回复、数据不可用时的价位、价格白名单、概率与禁用措辞、测试次数措辞、否决下的买入建议、无仓位时的股数、浪型测算位当目标价、回测胜率口径、次日可达价域、未核验的持仓成交字段、声称已确认持仓或盘中规则却没有 session-context。它跳过整篇检查：免责声明、否决置顶、PARTIAL 与基准时效的前部披露、session-context 对账。片段模式不接受 `--session-context`。
 - `--response -` 从标准输入读取整篇回复。
 - 加 `--backtest <*_backtest.json>` 时，同时核对回测胜率；`--prev-result` 用于跨日对比；`--session-context` 用于盘中核验与持仓对账（见 `references/reply-contract.md` 第 4 节）。
 - 默认输出：通过时打印 `{"status": "OK", ...}`，退出码 0；不通过时以 `[RESPONSE_CONTRACT_VIOLATION]` 消息结束，退出码 1。

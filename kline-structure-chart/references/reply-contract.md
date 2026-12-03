@@ -8,12 +8,12 @@
 - 用户问"能不能买""会不会涨"时，补充句先给风控结论（是否否决、止损位、仓位）和正常波动范围，不给方向判断。
 - 补充句用 `scripts/lint_response.py --result <*_result.json> --text "<补充句>"` 校验。整篇回复有改动时，用 `--response <文件>` 或 `--response -` 校验整篇。
 - 追问的回复（用 `scripts/query_result.py` 取到的内容）同样先原样写出 `brief` 的置顶提示，结尾写免责声明，整篇用 `--response <文件>` 或 `--response -` 校验。
-- 多个标的各自运行、各自成段，点位不得混用；每段用对应的 `result.json` 校验。
+- 多个标的各自运行、各自成段，保留各段所用行情与时间，点位不得混用；每段用对应的 `result.json` 校验。
 - 用户要完整分析时，发送 `*_report.md`，它按下文第 2 节的顺序写好。
 
 ## 2. 各节写法（完整报告与追问时）
 
-1. **数据说明**：数据源（`meta.data_source`）、截止日（`meta.as_of`）、复权口径（`meta.adjustment`），以及上一步需要转述的告警或备注。
+1. **数据说明**：数据源（`meta.data_source`）、截止日（`meta.as_of`）、复权口径（`meta.adjustment`），以及上一步需要转述的告警或备注。`quality.notes` 提示复权未生效（如北交所）时，告知价格为不复权原始价，除权缺口可能被误识别为形态。
 2. **大盘先行**：基准的 `market_context.regime`、`regime_score`，以及个股的 `market_context.relative_strength_vs_index`。
    - 首段并列给出标的 `meta.as_of`、`market_context.benchmark_as_of` 和 `relative_strength_as_of`。若 `benchmark_lag_sessions > 0`，使用报告的“基准待同日确认”提示，基准分仅供历史参考，暂停新增做多确认，待基准当日日线入库后重跑。
    - 报告第 2 节若有大盘结构、周期阶段、个股与大盘三段（`market_context.structure` / `cycle` / `alignment`，实验字段，字段字典见 `references/output-fields.md`），先说大盘周线阶段（`cycle.phase_cn`）与日线通道，再说个股。

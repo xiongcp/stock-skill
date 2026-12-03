@@ -32,7 +32,7 @@ metadata:
    uv run python scripts/analyze_and_forecast.py --symbol <名称或代码> --output-dir <绝对路径>
    ```
 
-   - `--symbol` 可以是名称（"茅台"）或完整代码（`600519.SH`、`00700.HK`、`NVDA.US`）。名称会自动解析；有多个候选时以退出码 2 结束，信封的 `error.candidates` 列出候选。把候选原样列给用户选择，不替用户挑。
+   - `--symbol` 可以是名称（"茅台"）或完整代码（`600519.SH`、`00700.HK`、`NVDA.US`）。名称会自动解析；名称或不带后缀的代码原样传给 `--symbol`，不要凭记忆补后缀；有多个候选时以退出码 2 结束，信封的 `error.candidates` 列出候选。把候选原样列给用户选择，不替用户挑。
    - 常用参数：`--account-equity <净值>`（用户给出净值时才传，用于计算股数）、`--backtest`（问历史表现时）、`--as-of YYYY-MM-DD`（复盘历史日期）、`--horizon-bars <N>`（区间期限，默认 15）。其余参数以及股票池扫描、告警命令见 `references/cli-reference.md`。
 2. **回复**：成功时，标准输出是一行 JSON 信封 `{"status": "ok", ..., "brief": "..."}`。把 `brief`（与 `*_brief.md` 相同）原样发给用户。它已按回复契约排好必备项，数字与报告同源，能直接通过校验。
    - 需要先回答用户所问时，在置顶提示（风控否决、数据说明）之后补 1~2 句。补充句只用 `brief` 里的数字，并运行 `uv run python scripts/lint_response.py --result <*_result.json> --text "<补充句>"` 校验。
@@ -80,7 +80,7 @@ metadata:
 
 | 情况 | 处理 |
 | --- | --- |
-| 退出码 3 `DATA_UNAVAILABLE` | 真实行情或名称搜索取不到：转述原因，请用户稍后重试或提供完整代码；可运行 `scripts/doctor.py` 定位问题；不估算，不改用合成数据 |
+| 退出码 3 `DATA_UNAVAILABLE` | 真实行情或名称搜索取不到：转述原因，请用户稍后重试或提供完整代码；可运行 `scripts/doctor.py` 定位问题；不估算，不改用合成数据；基准取不到时不换基准、不跳过大盘直接分析个股 |
 | 退出码 2 `INVALID_ARGUMENT` | 有 `error.candidates` 时，把候选列给用户选择；没有时说明代码或参数有误，请用户补充交易所后缀（如 `000001.SH` 是上证指数，`000001.SZ` 是平安银行）或改正参数 |
 | 退出码 4 `INSUFFICIENT_HISTORY` | 已收盘K线不足：上市太短、`--as-of` 太早，或数据源只返回了部分历史（可稍后重试） |
 | 退出码 1 `INTERNAL_ERROR` 或 traceback | 技能自身出错：如实告诉用户，不改参数重试 |
