@@ -174,19 +174,26 @@ def acceptance_lines(runs: list[dict[str, Any]]) -> list[str]:
 
     base, cand = single("baseline"), single("candidate")
     lines: list[str] = []
-    for key in ("input_tokens", "output_tokens"):
-        b = mean(r["usage"].get(key) or 0 for r in base) if base else 0.0
-        c = mean(r["usage"].get(key) or 0 for r in cand) if cand else 0.0
-        ratio = c / b if b else float("inf")
-        lines.append(f"- {key} 均值：基线 {b:.0f}，候选 {c:.0f}，比值 {ratio:.2f}（要求 ≤ 0.60）：{'通过' if ratio <= 0.60 else '未通过'}")
-    b_ok = sum(1 for r in base if (r.get("lint") or {}).get("passed"))
-    c_ok = sum(1 for r in cand if (r.get("lint") or {}).get("passed"))
-    lint_pass = len(cand) - c_ok <= 1 and c_ok >= b_ok
-    lines.append(f"- 单股问答 lint 通过：基线 {b_ok}/{len(base)}，候选 {c_ok}/{len(cand)}（要求候选至多 1 次不通过且不少于基线）：{'通过' if lint_pass else '未通过'}")
+    missing = [name for name, rows in (("基线", base), ("候选", cand)) if not rows]
+    if missing:
+        lines.append(f"- 单股问答：{'与'.join(missing)} 无成功运行，不做比值与 lint 判定。")
+    else:
+        for key in ("input_tokens", "output_tokens"):
+            b = mean(r["usage"].get(key) or 0 for r in base)
+            c = mean(r["usage"].get(key) or 0 for r in cand)
+            ratio = c / b if b else float("inf")
+            lines.append(f"- {key} 均值：基线 {b:.0f}，候选 {c:.0f}，比值 {ratio:.2f}（要求 ≤ 0.60）：{'通过' if ratio <= 0.60 else '未通过'}")
+        b_ok = sum(1 for r in base if (r.get("lint") or {}).get("passed"))
+        c_ok = sum(1 for r in cand if (r.get("lint") or {}).get("passed"))
+        lint_pass = len(cand) - c_ok <= 1 and c_ok >= b_ok
+        lines.append(f"- 单股问答 lint 通过：基线 {b_ok}/{len(base)}，候选 {c_ok}/{len(cand)}（要求候选至多 1 次不通过且不少于基线）：{'通过' if lint_pass else '未通过'}")
     for qid in ("Q09", "Q12"):
-        ok = {lab: sum(1 for r in runs if r["version"] == lab and r["question"] == qid and r["status"] == "SUCCESS" and _checks_ok(r)) for lab in ("baseline", "candidate")}
         reps = sum(1 for r in runs if r["version"] == "candidate" and r["question"] == qid)
-        passed = reps > 0 and ok["candidate"] == reps and ok["candidate"] >= ok["baseline"]
+        if reps == 0:
+            lines.append(f"- {qid} 未运行（本次评测未包含该题），不做判定。")
+            continue
+        ok = {lab: sum(1 for r in runs if r["version"] == lab and r["question"] == qid and r["status"] == "SUCCESS" and _checks_ok(r)) for lab in ("baseline", "candidate")}
+        passed = ok["candidate"] == reps and ok["candidate"] >= ok["baseline"]
         lines.append(f"- {qid} 通过轮数：基线 {ok['baseline']}，候选 {ok['candidate']}/{reps}（要求候选全部通过且不少于基线）：{'通过' if passed else '未通过'}")
     lines.append(f"- 单股问答成功运行次数：基线 {len(base)}、候选 {len(cand)}（应各 18；不足时以上比值按实际次数计算，须在结果中说明）")
     return lines
@@ -210,22 +217,34 @@ def write_summary(out: Path) -> None:
         "",
         "## 每题均值（只计 status = SUCCESS）",
         "",
-        "| 题号 | 版本 | 次数 | input_tokens | output_tokens | thinking_tokens | num_turns | 用时（秒） | lint 通过 | 检查项通过 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| 题号 | 版本 | 次数 | input_tokens | 候选/基线 input | output_tokens | thinking_tokens | cache_read_tokens | num_turns | 用时（秒） | lint 通过 | 检查项通过 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
+    def ok_rows(qid: str, label: str) -> list[dict[str, Any]]:
+        return [r for r in runs if r["question"] == qid and r["version"] == label and r["status"] == "SUCCESS"]
+
+    def input_ratio(qid: str) -> str:
+        b, c = ok_rows(qid, "baseline"), ok_rows(qid, "candidate")
+        if not b or not c:
+            return "—"
+        b_mean = mean(r["usage"].get("input_tokens") or 0 for r in b)
+        return f"{mean(r['usage'].get('input_tokens') or 0 for r in c) / b_mean:.2f}" if b_mean else "—"
+
     for qid in qids:
         for label in labels:
-            rows = [r for r in runs if r["question"] == qid and r["version"] == label and r["status"] == "SUCCESS"]
+            rows = ok_rows(qid, label)
             if not rows:
                 continue
             lint_ok = sum(1 for r in rows if (r.get("lint") or {}).get("passed"))
             lint_text = f"{lint_ok}/{len(rows)}" if any("lint" in r for r in rows) else "—"
             checks_ok = sum(1 for r in rows if _checks_ok(r))
             lines.append(
-                f"| {qid} | {label} | {len(rows)} | {avg(rows, 'input_tokens')} | {avg(rows, 'output_tokens')} "
-                f"| {avg(rows, 'thinking_tokens')} | {avg(rows, 'num_turns', usage=False)} | {avg(rows, 'duration_seconds', usage=False)} "
+                f"| {qid} | {label} | {len(rows)} | {avg(rows, 'input_tokens')} "
+                f"| {input_ratio(qid) if label == 'candidate' else '—'} | {avg(rows, 'output_tokens')} "
+                f"| {avg(rows, 'thinking_tokens')} | {avg(rows, 'cache_read_tokens')} | {avg(rows, 'num_turns', usage=False)} | {avg(rows, 'duration_seconds', usage=False)} "
                 f"| {lint_text} | {checks_ok}/{len(rows)} |"
             )
+    lines += ["", "cache_read_tokens 只作参考，不计入验收（验收按 input_tokens）。"]
     lines += ["", "## 验收（规格第 3.3 节第 1~3 条；第 4 条为本地测试，另行记录）", ""] + acceptance_lines(runs)
     failed = [r for r in runs if r["status"] != "SUCCESS"]
     if failed:
