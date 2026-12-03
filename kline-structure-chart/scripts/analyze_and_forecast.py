@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import math
@@ -50,15 +51,26 @@ BACKTEST_CACHE_VERSION = 1  # 回测载荷结构或回测算法变化时加 1，
 _CACHE_IGNORED_REQUEST_KEYS = ("display_bars", "color_scheme")  # 只影响展示，不影响回测
 
 
+@functools.lru_cache(maxsize=1)
+def _scripts_code_digest() -> str:
+    """技能 scripts/*.py 源码字节的 SHA-256（按文件名排序），每个进程只算一次。"""
+    h = hashlib.sha256()
+    for f in sorted(Path(__file__).resolve().parent.glob("*.py"), key=lambda q: q.name):
+        h.update(f.name.encode("utf-8") + b"\0" + f.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
 def backtest_cache_key(bundle: dict[str, Any], request: dict[str, Any], backtest_step: int) -> str:
     """回测缓存键：整个行情包 + 除展示参数外的全部请求参数 + 步长 + 版本（规格 2026-12-02 第 5.4 节）。
 
     run_plan_backtest 读取行情包的 provenance 与 extra_context，因果回放审计还沿用盘中K线，
-    只列举部分字段无法保证"键相同则结果相同"，所以对整包取哈希。
+    只列举部分字段无法保证"键相同则结果相同"，所以对整包取哈希。技能脚本源码摘要也在键里：
+    任何脚本改动都会使缓存失效，不会拿旧算法的回测配新代码的 result.json。
     """
     payload = {
         "cache_version": BACKTEST_CACHE_VERSION,
         "schema_version": SCHEMA_VERSION,
+        "code_digest": _scripts_code_digest(),
         "bundle": bundle,
         "request": {k: v for k, v in request.items() if k not in _CACHE_IGNORED_REQUEST_KEYS},
         "backtest_step": int(backtest_step),

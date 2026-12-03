@@ -312,6 +312,14 @@ def test_backtest_cache_key_tracks_bundle_params_and_step(replay_recorded) -> No
     assert key != analyze_and_forecast.backtest_cache_key(bundle, CACHE_REQ, 20)
 
 
+def test_backtest_cache_key_tracks_script_source_digest(replay_recorded, monkeypatch) -> None:
+    bundle = data_gateway.load_bundle(dict(CACHE_REQ), input_path=None, allow_network=True)
+    key = analyze_and_forecast.backtest_cache_key(bundle, CACHE_REQ, 40)
+    assert len(analyze_and_forecast._scripts_code_digest()) == 64
+    monkeypatch.setattr(analyze_and_forecast, "_scripts_code_digest", lambda: "x")
+    assert key != analyze_and_forecast.backtest_cache_key(bundle, CACHE_REQ, 40)
+
+
 @pytest.mark.slow
 def test_backtest_cache_hit_miss_corrupt_and_as_of(replay_recorded, tmp_path: Path) -> None:
     """Review Focus 4：缓存文件损坏时当作未命中重算并覆盖，回测结果与不用缓存时逐字节一致。"""
@@ -325,6 +333,8 @@ def test_backtest_cache_hit_miss_corrupt_and_as_of(replay_recorded, tmp_path: Pa
     bt_file = Path(first["rendered_paths"]["backtest_json"])
     bt_bytes = bt_file.read_bytes()
     report_bytes = Path(first["rendered_paths"]["report_md"]).read_bytes()
+    extra_files = ("report_md", "brief_md", "chart_data_json")
+    first_bytes = {k: Path(first["rendered_paths"][k]).read_bytes() for k in extra_files}
     assert first["backtest_cache"] == "miss"
     cache_files = list(cache_dir.glob("*.json"))
     assert len(cache_files) == 1
@@ -332,10 +342,14 @@ def test_backtest_cache_hit_miss_corrupt_and_as_of(replay_recorded, tmp_path: Pa
     second = run(CACHE_REQ)
     assert second["backtest_cache"] == "hit"
     assert bt_file.read_bytes() == bt_bytes and Path(second["rendered_paths"]["report_md"]).read_bytes() == report_bytes
+    for k in extra_files:
+        assert Path(second["rendered_paths"][k]).read_bytes() == first_bytes[k], k
 
     cache_files[0].write_text("{not json", encoding="utf-8")
     third = run(CACHE_REQ)
     assert third["backtest_cache"] == "miss" and bt_file.read_bytes() == bt_bytes
+    for k in extra_files:
+        assert Path(third["rendered_paths"][k]).read_bytes() == first_bytes[k], k
     assert json.loads(cache_files[0].read_text(encoding="utf-8"))["backtest"]  # 已重写为有效缓存
 
     fourth = run({**CACHE_REQ, "as_of": "2026-10-14"})

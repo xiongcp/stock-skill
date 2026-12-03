@@ -299,7 +299,7 @@ uv run python scripts/query_result.py --formula <关键词>
 ### 5.4 回测缓存
 
 - 位置：`<output-dir>/.cache/backtest/<key>.json`。
-- `key` = SHA-256（规范化 JSON）：缓存格式版本常量、`SCHEMA_VERSION`、**整个行情包**（标的与基准K线、品种信息、除权除息与来源记录、`extra_context` 与盘中K线）、除 `display_bars` 与 `color_scheme` 外的全部请求参数、`backtest_step`。核对代码后改为整包：`run_plan_backtest` 读取行情包的 `provenance` 与 `extra_context`，因果回放审计还沿用原包的 `extra_context` 与盘中K线，只列举部分字段无法保证"键相同则结果相同"。代价是交易时段内盘中K线或 VIX 变化时不命中。
+- `key` = SHA-256（规范化 JSON）：缓存格式版本常量、`SCHEMA_VERSION`、**整个行情包**（标的与基准K线、品种信息、除权除息与来源记录、`extra_context` 与盘中K线）、除 `display_bars` 与 `color_scheme` 外的全部请求参数、`backtest_step`、技能脚本源码摘要（任何脚本改动都使缓存失效）。核对代码后改为整包：`run_plan_backtest` 读取行情包的 `provenance` 与 `extra_context`，因果回放审计还沿用原包的 `extra_context` 与盘中K线，只列举部分字段无法保证"键相同则结果相同"。代价是交易时段内盘中K线或 VIX 变化时不命中。
 - 命中时直接使用缓存的回测载荷，跳过 `run_plan_backtest` 与因果回放审计；信封新增 `backtest_cache: "hit" | "miss"`。行情任何变化都使键变化，不会用旧数据回答。
 - 缓存在契约自检通过后才写入（自检失败时输出目录不留任何文件）。缓存文件损坏或无法解析时当作未命中重新计算并覆盖。
 
