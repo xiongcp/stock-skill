@@ -1,6 +1,6 @@
 # 输出字段字典（v6）：`*_result.json` 与 `*_backtest.json`
 
-`*_result.json` 是本技能唯一的稳定输出接口（`schema_version = 6.0.0`），由 `scripts/contract_v6.py` 从内部报告投影生成，`assets/analysis.schema.json` 全量校验（含 `NaN` / `Infinity` 拦截）。用户追问某个字段时查本文件。所有数字只能取自本次运行的 JSON，本文件只解释含义，**不要引用本文件里的示例值**。
+`*_result.json` 是本技能唯一的稳定输出接口（`schema_version = 6.1.0`），由 `scripts/contract_v6.py` 从内部报告投影生成，`assets/analysis.schema.json` 全量校验（含 `NaN` / `Infinity` 拦截）。用户追问某个字段时查本文件。所有数字只能取自本次运行的 JSON，本文件只解释含义，**不要引用本文件里的示例值**。
 
 约定：
 - "价格"单位为标的交易货币（`meta.currency`），已按 `meta.adjustment` 复权，并按价位表取整。
@@ -21,7 +21,7 @@
 
 | 字段 | 内容 | 稳定级别 |
 | --- | --- | --- |
-| `schema_version` | 契约版本，当前 `6.0.0` | stable |
+| `schema_version` | 契约版本，当前 `6.1.0` | stable |
 | `meta` | 标的、市场、币种、时区、截止日、复权、价格精度、数据源、引擎版本、请求参数 | stable |
 | `quality` | 数据质量 `status`（OK / PARTIAL / UNAVAILABLE）、告警与备注 | stable |
 | `verdict` | 一眼结论：评级、风控否决与理由、规则分、一句话结论 | stable（明细为 experimental） |
@@ -50,7 +50,7 @@
 | `meta.color_scheme` | 配色：`cn_red_up` 红涨绿跌 / `us_green_up` 绿涨红跌 | 枚举 | 否 | stable | — |
 | `meta.price_decimals` | 价格显示小数位（随价位表） | 整数 | 否 | stable | — |
 | `meta.data_source` | 标的行情来源，如 `SINA_LIVE_DAILY`、`YAHOO_DAILY(0700.HK)` | 字符串 | 否 | stable | "数据来自新浪日线" |
-| `meta.engine_version` | 生成本文件的技能版本 | 如 `6.0.0` | 否 | stable | 复现时使用 |
+| `meta.engine_version` | 生成本文件的技能版本 | 如 `6.1.0` | 否 | stable | 复现时使用 |
 | `meta.is_st` / `meta.is_ipo_no_limit` | A 股风险警示标识；新股无涨跌停期 | 布尔 | 否 | stable | ST 时提醒涨跌幅与风险警示 |
 | `meta.board_lot` | 港股每手股数 | 股 | 是（非港股为空；港股未取得时为空） | stable | "每手 X 股"；为空的港股提醒以券商为准 |
 | `meta.request` | 本次运行参数：`symbol`、`market`、`asset_type`、`display_bars`（`--days`）、`structure_bars`（结构窗口，固定 120）、`horizon_bars`，以及传入时的 `max_risk_pct`、`color_scheme`、`as_of`、`adjustment`、`benchmark_symbol` | 对象 | 否（子键按是否传参出现） | stable | 不需要逐项转述 |
@@ -305,7 +305,7 @@
 
 | 字段 | 含义 | 取值 / 单位 | 可否为空 | 稳定级别 | 对外怎么说 |
 | --- | --- | --- | --- | --- | --- |
-| `reproducibility.engine_version` | 引擎版本 | 如 `6.0.0` | 否 | stable | 复现时使用 |
+| `reproducibility.engine_version` | 引擎版本 | 如 `6.1.0` | 否 | stable | 复现时使用 |
 | `reproducibility.bars_hash` | 输入 K 线哈希 | 字符串 | 否 | stable | 复现时使用 |
 | `reproducibility.report_hash` | 结果哈希 | 字符串 | 否 | stable | 复现时使用 |
 
@@ -315,7 +315,7 @@
 
 | 字段 | 含义 | 取值 / 单位 | 可否为空 | 对外怎么说 |
 | --- | --- | --- | --- | --- |
-| `schema_version` | 与 `result.json` 同一契约版本 | 如 `6.0.0` | 否 | 一般不需要提 |
+| `schema_version` | 与 `result.json` 同一契约版本 | 如 `6.1.0` | 否 | 一般不需要提 |
 | `causal_replay_audit.*` | 无前视审计：`checked_cutoffs`、`modules_audited`（含 `market_layer` 与 `tv_indicators_and_smc` 项，审计大盘层与看盘指标/SMC 只用截面日及之前的数据）、`modules_skipped`（没有基准或标的已收盘K线少于 460 根时含 `"market_layer"`，表示该项未审计，不记为通过）、`mismatches_count`、`passed` | — | 否 | "无前视审计通过（检查 N 个截面）"；只说明没用到未来数据，不说明策略有效 |
 | `backtest.method` / `entry_rule` | `LIVE_PLAN_REPLAY_V6`：每个决策日只用当时数据调用线上同一流水线；次日开盘落在入场区才成交 | — | 否 | 原文转述规则 |
 | `backtest.decision_window` | 回放区间、决策日数、步长 | — | 否 | — |
