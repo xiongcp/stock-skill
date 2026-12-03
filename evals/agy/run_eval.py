@@ -217,18 +217,18 @@ def write_summary(out: Path) -> None:
         "",
         "## 每题均值（只计 status = SUCCESS）",
         "",
-        "| 题号 | 版本 | 次数 | input_tokens | 候选/基线 input | output_tokens | thinking_tokens | cache_read_tokens | num_turns | 用时（秒） | lint 通过 | 检查项通过 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| 题号 | 版本 | 次数 | input_tokens | 候选/基线 input | output_tokens | 候选/基线 output | thinking_tokens | cache_read_tokens | num_turns | 用时（秒） | lint 通过 | 检查项通过 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     def ok_rows(qid: str, label: str) -> list[dict[str, Any]]:
         return [r for r in runs if r["question"] == qid and r["version"] == label and r["status"] == "SUCCESS"]
 
-    def input_ratio(qid: str) -> str:
+    def token_ratio(qid: str, key: str) -> str:
         b, c = ok_rows(qid, "baseline"), ok_rows(qid, "candidate")
         if not b or not c:
             return "—"
-        b_mean = mean(r["usage"].get("input_tokens") or 0 for r in b)
-        return f"{mean(r['usage'].get('input_tokens') or 0 for r in c) / b_mean:.2f}" if b_mean else "—"
+        b_mean = mean(r['usage'].get(key) or 0 for r in b)
+        return f"{mean(r['usage'].get(key) or 0 for r in c) / b_mean:.2f}" if b_mean else "—"
 
     for qid in qids:
         for label in labels:
@@ -240,7 +240,8 @@ def write_summary(out: Path) -> None:
             checks_ok = sum(1 for r in rows if _checks_ok(r))
             lines.append(
                 f"| {qid} | {label} | {len(rows)} | {avg(rows, 'input_tokens')} "
-                f"| {input_ratio(qid) if label == 'candidate' else '—'} | {avg(rows, 'output_tokens')} "
+                f"| {token_ratio(qid, 'input_tokens') if label == 'candidate' else '—'} | {avg(rows, 'output_tokens')} "
+                f"| {token_ratio(qid, 'output_tokens') if label == 'candidate' else '—'} "
                 f"| {avg(rows, 'thinking_tokens')} | {avg(rows, 'cache_read_tokens')} | {avg(rows, 'num_turns', usage=False)} | {avg(rows, 'duration_seconds', usage=False)} "
                 f"| {lint_text} | {checks_ok}/{len(rows)} |"
             )

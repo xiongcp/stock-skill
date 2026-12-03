@@ -442,7 +442,7 @@ uv run --directory kline-structure-chart python scripts/check_alerts.py \
 | 0 | `{"status": "ok", "schema_version", "verdict", "quality", "files", "brief"}`；名称经过解析时另有 `resolved`，带 `--backtest` 时另有 `backtest_cache`（`hit` 或 `miss`） | 成功；`brief` 是精简回复全文；`files` 是相对 `--output-dir` 的产物文件名 |
 | 1 | `{"status": "error", "error": {"code": "INTERNAL_ERROR", "message"}}`（契约自检失败，不写任何产物）；其他未预期异常无信封，stderr 为 Python traceback | 技能内部错误，不是参数或行情问题：告诉用户是技能出错，不要改参数重试 |
 | 2 | `{"status": "error", "error": {"code": "INVALID_ARGUMENT", "message"}}`；名称有多个候选时 `error` 另有 `candidates` | 代码或参数有误（argparse 自身的参数错误也是 2，但不输出 JSON） |
-| 3 | 同上，`code = DATA_UNAVAILABLE` | 真实行情取不到 |
+| 3 | 同上，`code = DATA_UNAVAILABLE` | 真实行情或名称搜索取不到 |
 | 4 | 同上，`code = INSUFFICIENT_HISTORY` | 已收盘K线不足：上市太短、`--as-of` 太早，或数据源本次只返回了部分历史（可稍后重试） |
 
 stderr 同时打印 `[CODE] message`。
@@ -477,13 +477,13 @@ stderr 同时打印 `[CODE] message`。
 
 ```bash
 # 对 Agent 最终输出的自然语言回复执行契约守门校验（拦截捏造价格、违规概率术语、漏报否决/免责声明）
-uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --response examples/600519.SH/reply.md
+uv run --directory kline-structure-chart python scripts/lint_response.py --result ../examples/600519.SH/600519.SH_result.json --response ../examples/600519.SH/reply.md
 
 # 只校验补充的一两句话（片段模式，不要求免责声明）
-uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --text "直接回答：风控已否决做多，下面的点位只用于观察。"
+uv run --directory kline-structure-chart python scripts/lint_response.py --result ../examples/600519.SH/600519.SH_result.json --text "直接回答：风控已否决做多，下面的点位只用于观察。"
 
 # 输出 JSON：每条违规带规则代码与修改提示，不通过时退出码 1
-uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --response examples/600519.SH/reply.md --format json
+uv run --directory kline-structure-chart python scripts/lint_response.py --result ../examples/600519.SH/600519.SH_result.json --response ../examples/600519.SH/reply.md --format json
 ```
 
 ### 7.4 阅读报告与图表的核心要点
@@ -514,8 +514,9 @@ uv run --directory kline-structure-chart python scripts/lint_response.py --resul
 | `[DATA_UNAVAILABLE] ... 网络已禁用(--offline)` | 去掉 `--offline`，或者配合 `--input` 使用本地文件 |
 | `[DATA_UNAVAILABLE] ... HTTPError 429` / `timed out` | 行情接口限流或网络不通，稍后重试 |
 | `[DATA_UNAVAILABLE] ... Cannot derive ... symbol` | 代码格式不对，按第 1 节的格式补全后缀 |
-| `[INVALID_ARGUMENT] Cannot resolve market` | 代码没有后缀，加上 `.SH` / `.SZ` / `.HK` / `.US` 或传 `--market` |
-| `[INVALID_ARGUMENT] Ambiguous symbol '000001'` | 需要明确是 `000001.SH`（上证指数）还是 `000001.SZ`（平安银行） |
+| `[INVALID_ARGUMENT] Cannot resolve market` | 仅在 `--offline` / `--input` 时出现：代码没有后缀，加上 `.SH` / `.SZ` / `.HK` / `.US` 或传 `--market` |
+| `[INVALID_ARGUMENT] Ambiguous symbol '000001'` | 仅在 `--offline` / `--input` 时出现：需要明确是 `000001.SH`（上证指数）还是 `000001.SZ`（平安银行） |
+| `[INVALID_ARGUMENT]` 且 `error.candidates` 非空 | 联网时名称或不带后缀的代码有多个候选：请用户从候选中选择，不替用户挑 |
 | `[INVALID_ARGUMENT] --days must be between 60 and 500` | `--days` 超出范围；`--horizon-bars` 同理（1~60） |
 | `[INSUFFICIENT_HISTORY] ...`（退出码 4） | 已收盘K线不足：上市时间太短、`--as-of` 太早，或数据源本次只返回了部分历史（可稍后重试） |
 | `no CJK font found` | 没有中文字体，运行 `scripts/doctor.py` 查看对应发行版的安装命令 |

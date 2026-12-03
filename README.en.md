@@ -442,7 +442,7 @@ The CLI's standard output is a JSON envelope; on failure the exit code tells the
 | 0 | `{"status": "ok", "schema_version", "verdict", "quality", "files", "brief"}`; plus `resolved` when a name was resolved and `backtest_cache` (`hit` or `miss`) with `--backtest` | Success; `brief` is the full brief reply; `files` are artifact names relative to `--output-dir` |
 | 1 | `{"status": "error", "error": {"code": "INTERNAL_ERROR", "message"}}` (contract self-check failed, no artifacts written); other unexpected exceptions have no envelope and print a Python traceback to stderr | Internal skill error, not an argument or data problem: tell the user the skill failed; do not retry with different arguments |
 | 2 | `{"status": "error", "error": {"code": "INVALID_ARGUMENT", "message"}}`; with several name candidates `error` also carries `candidates` | Wrong ticker or argument (argparse's own argument errors also exit 2, without JSON) |
-| 3 | Same, `code = DATA_UNAVAILABLE` | Real market data could not be fetched |
+| 3 | Same, `code = DATA_UNAVAILABLE` | Real market data or the name search is unavailable |
 | 4 | Same, `code = INSUFFICIENT_HISTORY` | Not enough closed bars: listed too recently, `--as-of` too early, or the data source returned only part of the history this time (retry later) |
 
 stderr also prints `[CODE] message`.
@@ -477,13 +477,13 @@ Each analysis selects 2–5 applicable scenarios from these 8 based on the curre
 
 ```bash
 # Run the contract gatekeeper on the agent's final natural-language reply (blocks invented prices, banned probability wording, missing veto/disclaimer)
-uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --response examples/600519.SH/reply.md
+uv run --directory kline-structure-chart python scripts/lint_response.py --result ../examples/600519.SH/600519.SH_result.json --response ../examples/600519.SH/reply.md
 
 # Check only the one or two sentences you add (fragment mode, no disclaimer required)
-uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --text "Direct answer: the risk officer vetoed longs, so the levels below are for observation only."
+uv run --directory kline-structure-chart python scripts/lint_response.py --result ../examples/600519.SH/600519.SH_result.json --text "Direct answer: the risk officer vetoed longs, so the levels below are for observation only."
 
 # JSON output: every violation carries a rule code and a hint; exits 1 on failure
-uv run --directory kline-structure-chart python scripts/lint_response.py --result examples/600519.SH/600519.SH_result.json --response examples/600519.SH/reply.md --format json
+uv run --directory kline-structure-chart python scripts/lint_response.py --result ../examples/600519.SH/600519.SH_result.json --response ../examples/600519.SH/reply.md --format json
 ```
 
 ### 7.4 Key points for reading the report and chart
@@ -514,8 +514,9 @@ uv run --directory kline-structure-chart python scripts/lint_response.py --resul
 | `[DATA_UNAVAILABLE] ... 网络已禁用(--offline)` | Network disabled: drop `--offline`, or use it together with a local `--input` file |
 | `[DATA_UNAVAILABLE] ... HTTPError 429` / `timed out` | Rate-limited by the data source or no network; retry later |
 | `[DATA_UNAVAILABLE] ... Cannot derive ... symbol` | Wrong ticker format; add the suffix as in section 1 |
-| `[INVALID_ARGUMENT] Cannot resolve market` | The ticker has no suffix; add `.SH` / `.SZ` / `.HK` / `.US` or pass `--market` |
-| `[INVALID_ARGUMENT] Ambiguous symbol '000001'` | Say whether you mean `000001.SH` (SSE Composite) or `000001.SZ` (Ping An Bank) |
+| `[INVALID_ARGUMENT] Cannot resolve market` | Only with `--offline` / `--input`: the ticker has no suffix; add `.SH` / `.SZ` / `.HK` / `.US` or pass `--market` |
+| `[INVALID_ARGUMENT] Ambiguous symbol '000001'` | Only with `--offline` / `--input`: say whether you mean `000001.SH` (SSE Composite) or `000001.SZ` (Ping An Bank) |
+| `[INVALID_ARGUMENT]` with a non-empty `error.candidates` | Online, a name or suffix-less ticker matched several candidates: ask the user to choose; do not pick for them |
 | `[INVALID_ARGUMENT] --days must be between 60 and 500` | `--days` is out of range; same for `--horizon-bars` (1–60) |
 | `[INSUFFICIENT_HISTORY] ...` (exit code 4) | Not enough closed bars: listed too recently, `--as-of` too early, or the data source returned only part of the history this time (retry later) |
 | `no CJK font found` | No CJK font; run `scripts/doctor.py` to see the install command for your distribution |

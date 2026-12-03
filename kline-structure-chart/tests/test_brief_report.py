@@ -59,6 +59,8 @@ def _assert_brief_contract(brief: str, result: dict, backtest: dict | None) -> N
     assert lint_agent_response(brief, result, backtest) == []
     for part in REQUIRED_PARTS:
         assert part in brief, part
+    positions = [brief.find(part) for part in REQUIRED_PARTS]
+    assert positions == sorted(set(positions)), f"必备项顺序错误：{positions}"
     if result["verdict"]["risk_veto"]:
         assert 0 <= brief.find("【风控否决：") < 250
     if result["quality"]["status"] == "PARTIAL":
