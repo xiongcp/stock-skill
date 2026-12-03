@@ -126,6 +126,19 @@ def test_brief_discloses_benchmark_lag_on_top(replay_recorded, monkeypatch, tmp_
     assert all(s in head for s in ("基准待同日确认", "基准截至 2026-10-14", "相对强弱截至 2026-10-14", "数据截至 2026-10-15"))
 
 
+def test_brief_lists_short_plan_followup_only_when_available() -> None:
+    import copy
+
+    result, _ = _load_example("00700.HK")
+    assert result["plan"]["short"]["available"] is True
+    assert "做空计划" in render_brief_markdown(result).split("**可继续追问**：")[1]
+    no_short = copy.deepcopy(result)
+    no_short["plan"]["short"]["available"] = False
+    brief = render_brief_markdown(no_short)
+    assert "做空计划" not in brief
+    assert lint_agent_response(brief, no_short) == []
+
+
 @pytest.mark.parametrize("symbol", EXAMPLES)
 def test_brief_on_examples_within_budget(symbol: str) -> None:
     result, backtest = _load_example(symbol)

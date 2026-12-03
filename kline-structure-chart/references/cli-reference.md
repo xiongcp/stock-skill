@@ -111,7 +111,7 @@ uv run python scripts/query_result.py --formula <关键词>
 | `backtest` | 历史计划回放回测（未传 `--backtest` 时按 `files.backtest_json` 在同目录查找） | 报告原文 |
 
 - 报告原文形式的输出可以直接转述。紧凑 JSON 的首行是转述提示：数字原样引用，并用 `--text` 校验。
-- 字段路径用点号加 `[i]` 下标，如 `plan.long.stop_loss_barrier`、`scenarios.active[0]`，输出该值的紧凑 JSON。
+- 字段路径用点号加 `[i]` 下标，如 `plan.long.stop_loss_barrier`、`scenarios.active[0]`，输出该值的紧凑 JSON，首行同样带转述提示。
 - `--explain` 只输出 `references/output-fields.md` 中该字段所在的小节；`--formula` 只输出 `references/math-patterns.md` 中标题含关键词的小节，匹配多于 3 个时只列标题。
 - 未知主题或路径以退出码 2 结束，消息里列出全部主题。
 

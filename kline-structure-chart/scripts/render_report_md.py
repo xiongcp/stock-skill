@@ -891,7 +891,8 @@ def render_brief_markdown(result: dict[str, Any], backtest: dict[str, Any] | Non
         lines += [""]
 
     # 8. 可继续追问；9. 免责声明
-    topics = BRIEF_TOPICS_CN + ("、做空计划" if meta["market"] in ("HK", "US") and meta["asset_type"] != "index" else "")
+    short_available = bool(((result.get("plan") or {}).get("short") or {}).get("available"))
+    topics = BRIEF_TOPICS_CN + ("、做空计划" if meta["market"] in ("HK", "US") and meta["asset_type"] != "index" and short_available else "")
     files = result.get("files") or {}
     refs = "，".join(f"{label} `{files[key]}`" for key, label in (("report_md", "完整报告"), ("dashboard_html", "交互看板")) if files.get(key))
     lines += [f"**可继续追问**：{topics}。{refs}。", ""]

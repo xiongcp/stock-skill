@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             value = field_value(result, args.target)
         except ValueError:
             return _fail(f"未知主题或字段路径：{args.target}。{topics_text}")
-        sys.stdout.write(_compact(value) + "\n")
+        sys.stdout.write(_json(value))
         return 0
     except ValueError as exc:
         return _fail(str(exc))

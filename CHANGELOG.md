@@ -15,6 +15,7 @@
 - **契约变更（股票池与告警）**：`watchlist_screener.json` 的 `items[]` 去掉 `sparkline`（工作台 HTML 仍内嵌走势数据，外观不变）；`scan_watchlist.py` 标准输出改为一行摘要 `{status, requested, succeeded, failed, files{json, md, html}, top[前 10 只], errors[前 5 条]}`，`scan_watchlist()` 返回值同此（原 `succeeded_count` / `failed_count` 改名）；新增 `--top N`（默认 20）只作用于 `watchlist_screener.md`。
 - **契约变更（告警）**：`check_alerts.py --export` 标准输出改为 `{status, alerts_count, by_symbol, output}`，未给 `--output` 时写到 `--result`（或 `--watchlist`）同目录的 `alerts.json`，清单的 `schema_version` 改用 `contract_v6.SCHEMA_VERSION`；`--check` 把完整结果写入 `--output`（默认 `<清单名>_check.json`），标准输出不再列出 `pending` 明细。
 - 回测缓存：带 `--backtest` 时，回测结果缓存在 `<output-dir>/.cache/backtest/<key>.json`，键为整个行情包、除 `--days` 与 `--color-scheme` 外的全部请求参数、`--backtest-step`、技能脚本源码摘要、缓存格式版本与 schema 版本的 SHA-256；行情或参数任何变化都不命中，损坏的缓存文件自动重算。成功信封新增 `backtest_cache: "hit" | "miss"`。
+- 精简回复的"可继续追问"只在 `plan.short.available` 为真时列出"做空计划"；`query_result.py` 的字段路径查询输出首行同样带转述提示。
 - 名称自动解析：主命令 `--symbol` 可直接传中文名或拼音，成功信封新增 `resolved`；匹配到多个候选时以退出码 2 退出，错误信封新增 `error.candidates`；与 `--market` 冲突时不悄悄换市场。
 - `lint_response.py` 新增 `--text`（只校验补充的片段）、`--response -`（从标准输入读取）与 `--format json`（违规带规则代码与修改提示）；回复契约细则与规则代码表见 `references/reply-contract.md`。
 - 新增 `scripts/query_result.py`：追问时按主题或字段路径只取 `result.json` 的需要部分，`--explain` 取字段字典小节，`--formula` 取公式小节。

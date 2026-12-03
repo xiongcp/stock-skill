@@ -177,7 +177,11 @@ def test_query_field_path_index_and_unknown(replay_recorded, tmp_path: Path, cap
     result, res_path = _pipeline("00700_hk", tmp_path)
     assert query_result.field_value(result, "plan.long.stop_loss_barrier") == result["plan"]["long"]["stop_loss_barrier"]
     assert query_result.main(["--result", str(res_path), "scenarios.active[0]"]) == 0
-    assert json.loads(capsys.readouterr().out) == result["scenarios"]["active"][0]
+    assert json.loads(capsys.readouterr().out.split("\n", 1)[1]) == result["scenarios"]["active"][0]
+    assert query_result.main(["--result", str(res_path), "plan.long.stop_loss_barrier"]) == 0
+    first_line, body = capsys.readouterr().out.split("\n", 1)
+    assert first_line == query_result.JSON_HINT
+    assert json.loads(body) == result["plan"]["long"]["stop_loss_barrier"]
     assert query_result.main(["--result", str(res_path), "plan.nope"]) == 2
     err = json.loads(capsys.readouterr().out)["error"]
     assert err["code"] == "INVALID_ARGUMENT" and "可用主题" in err["message"] and "risk" in err["message"]
@@ -223,7 +227,7 @@ def test_query_field_path_digit_leading_key(replay_recorded, tmp_path: Path, cap
 
     result, res_path = _pipeline("00700_hk", tmp_path)
     assert query_result.main(["--result", str(res_path), "indicators.mtf_technicals.1D"]) == 0
-    assert json.loads(capsys.readouterr().out) == result["indicators"]["mtf_technicals"]["1D"]
+    assert json.loads(capsys.readouterr().out.split("\n", 1)[1]) == result["indicators"]["mtf_technicals"]["1D"]
 
 
 # ---------------------------------------------------------------------------
