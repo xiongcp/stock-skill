@@ -137,59 +137,26 @@ def _tested_zone_lines(tz: dict[str, Any] | None, price: Callable[[Any], str]) -
     return lines + [""]
 
 
-def render_report_markdown(
-    result: dict[str, Any],
-    backtest: dict[str, Any] | None = None,
-) -> str:
+def _decimals(result: dict[str, Any]) -> int:
     meta = result["meta"]
-    quality = result["quality"]
-    market = meta["market"]
-    asset_type = meta["asset_type"]
-    verdict = result.get("verdict") or {}
-    ctx = result.get("market_context") or {}
-    st = result.get("structure") or {}
-    plan_all = result.get("plan") or {}
-    plan = plan_all.get("long") or {}
-    vr = result.get("volatility_range") or {}
-    sc = result.get("scenarios") or {}
-    last_close = float(st.get("last_close") or 0.0)
-    decimals = price_decimals(last_close, market, asset_type, meta["as_of"])
+    last_close = float((result.get("structure") or {}).get("last_close") or 0.0)
+    return price_decimals(last_close, meta["market"], meta["asset_type"], meta["as_of"])
+
+
+def price_formatter(result: dict[str, Any]) -> Callable[[Any], str]:
+    """报告、精简回复与查询工具共用的价格格式化：按品种最小价位位数输出，因而都在 quotable_prices 白名单内。"""
+    decimals = _decimals(result)
 
     def price(value: Any) -> str:
         return "—" if value is None else f"{float(value):.{decimals}f}"
 
-    lines: list[str] = [
-        f"# {meta['name']}（{meta['symbol']}）K 线结构分析报告",
-        "",
-        (
-            f"> 数据截至 **{meta['as_of']}**（{MARKET_CN.get(market, market)} · {ASSET_CN.get(asset_type, asset_type)}）"
-            f"｜数据源 `{meta['data_source']}`｜复权 {ADJUSTMENT_CN.get(meta.get('adjustment'), meta.get('adjustment'))}"
-            f"｜数据质量 **{quality['status']}**"
-        ),
-        "",
-    ]
+    return price
 
-    if quality.get("warnings"):
-        lines += ["**数据告警**", ""] + [f"- {w}" for w in quality["warnings"]] + [""]
-    if quality["status"] == "UNAVAILABLE":
-        lines += [
-            "> **数据不可用：本报告不提供任何价位、区间与结论。** 请换用真实行情数据源后重新运行。",
-            "",
-            "---",
-            f"*{DISCLAIMER}*",
-            "",
-        ]
-        return "\n".join(lines)
-    if verdict.get("risk_veto"):
-        lines += ["> **风控否决**：以下条件触发否决，本报告不构成任何做多建议。", ">"]
-        lines += [f"> - {r}" for r in verdict.get("veto_reasons", [])]
-        lines += [""]
 
-    if quality.get("notes"):
-        lines += ["**数据备注**", ""] + [f"- {n}" for n in quality["notes"]] + [""]
-
-    # 1. 结论速览
-    bench = ctx
+def top_prefixes(result: dict[str, Any]) -> tuple[str, str]:
+    """(PARTIAL 前缀, 风控否决前缀)；与第 1 节直出摘要同文，不适用时为空字符串。"""
+    quality = result["quality"]
+    verdict = result.get("verdict") or {}
     partial_prefix = (
         f"【数据说明（PARTIAL）：{'；'.join(quality.get('warnings') or ['缺少大盘基准或来源待核验'])}】"
         if quality.get("status") == "PARTIAL"
@@ -200,24 +167,94 @@ def render_report_markdown(
         if verdict.get("risk_veto")
         else ""
     )
-    plan_zone_label = "观察区（风控已否决）" if verdict.get("risk_veto") else "入场区"
+    return partial_prefix, veto_prefix
+
+
+def bench_dates(ctx: dict[str, Any]) -> tuple[str, str, str]:
+    """(基准截止日句, 相对强弱截止日句, 基准待复核标注)。"""
+    bench_date = f"基准截至 {ctx['benchmark_as_of']}。" if ctx.get("benchmark_as_of") else ""
+    rs_date = f"相对强弱截至 {ctx['relative_strength_as_of']}。" if ctx.get("relative_strength_as_of") else ""
+    bench_scope = "（历史参考，待同日复核）" if ctx.get("benchmark_lag_sessions") else ""
+    return bench_date, rs_date, bench_scope
+
+
+def plan_zone_label(result: dict[str, Any]) -> str:
+    return "观察区（风控已否决）" if (result.get("verdict") or {}).get("risk_veto") else "入场区"
+
+
+def disclaimer_lines() -> list[str]:
+    return ["---", f"*{DISCLAIMER}*", ""]
+
+
+def header_lines(result: dict[str, Any]) -> list[str]:
+    meta = result["meta"]
+    quality = result["quality"]
+    market = meta["market"]
+    asset_type = meta["asset_type"]
+    lines: list[str] = [
+        f"# {meta['name']}（{meta['symbol']}）K 线结构分析报告",
+        "",
+        (
+            f"> 数据截至 **{meta['as_of']}**（{MARKET_CN.get(market, market)} · {ASSET_CN.get(asset_type, asset_type)}）"
+            f"｜数据源 `{meta['data_source']}`｜复权 {ADJUSTMENT_CN.get(meta.get('adjustment'), meta.get('adjustment'))}"
+            f"｜数据质量 **{quality['status']}**"
+        ),
+        "",
+    ]
+    if quality.get("warnings"):
+        lines += ["**数据告警**", ""] + [f"- {w}" for w in quality["warnings"]] + [""]
+    return lines
+
+
+def unavailable_lines() -> list[str]:
+    return [
+        "> **数据不可用：本报告不提供任何价位、区间与结论。** 请换用真实行情数据源后重新运行。",
+        "",
+        *disclaimer_lines(),
+    ]
+
+
+def veto_lines(result: dict[str, Any]) -> list[str]:
+    verdict = result.get("verdict") or {}
+    if not verdict.get("risk_veto"):
+        return []
+    return (
+        ["> **风控否决**：以下条件触发否决，本报告不构成任何做多建议。", ">"]
+        + [f"> - {r}" for r in verdict.get("veto_reasons", [])]
+        + [""]
+    )
+
+
+def notes_lines(result: dict[str, Any]) -> list[str]:
+    notes = result["quality"].get("notes")
+    return ["**数据备注**", ""] + [f"- {n}" for n in notes] + [""] if notes else []
+
+
+def summary_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    meta = result["meta"]
+    quality = result["quality"]
+    verdict = result.get("verdict") or {}
+    bench = result.get("market_context") or {}
+    plan = ((result.get("plan") or {}).get("long")) or {}
+    vr = result.get("volatility_range") or {}
+    last_close = float((result.get("structure") or {}).get("last_close") or 0.0)
+    partial_prefix, veto_prefix = top_prefixes(result)
+    zone_label = plan_zone_label(result)
     mr_adj = (verdict.get("rule_detail") or {}).get("regime_adjustment") or {}
     mr_note = f"{mr_adj['note_cn']}。" if mr_adj.get("applied") else ""
-    bench_date = f"基准截至 {bench['benchmark_as_of']}。" if bench.get("benchmark_as_of") else ""
-    rs_date = f"相对强弱截至 {bench['relative_strength_as_of']}。" if bench.get("relative_strength_as_of") else ""
-    bench_scope = "（历史参考，待同日复核）" if bench.get("benchmark_lag_sessions") else ""
+    bench_date, rs_date, bench_scope = bench_dates(bench)
     flash_digest = (
         f"{partial_prefix}{veto_prefix}数据截至 {meta['as_of']}（数据源 {meta['data_source']}，{ADJUSTMENT_CN.get(meta.get('adjustment'), meta.get('adjustment'))}，质量 {quality['status']}）。"
         f"{bench_date}{rs_date}"
         f"基准 {bench['index_name']}（{bench['index_symbol']}）{bench_scope}处于{bench['regime_label_cn']}（状态分 {bench['regime_score']:.1f}/100）。"
         f"最新收盘 {price(last_close)}，"
         f"未来 {vr['horizon_bars']} 日 80% 正常波动范围为 {price(vr['q10'][-1])} ~ {price(vr['q90'][-1])}（中枢 q50 = {price(vr['q50'][-1])}，只描述波动幅度，不含方向预测）；"
-        f"三重屏障计划{plan_zone_label} {price(plan['entry_zone'][0])} ~ {price(plan['entry_zone'][1])}、止损 {price(plan['stop_loss_barrier'])}、"
+        f"三重屏障计划{zone_label} {price(plan['entry_zone'][0])} ~ {price(plan['entry_zone'][1])}、止损 {price(plan['stop_loss_barrier'])}、"
         f"TP1 {price(plan['take_profit_1'])}（扣费后净盈亏比 {plan['risk_reward_ratio']:.2f}）。"
         f"本标的规则分 {verdict['rule_score']:.1f}/100（{verdict['rating_cn']}，确定性规则加权分，不是胜率或上涨概率），{mr_note}"
         f"当前评级为「{verdict['action_cn']}」（{verdict['setup_label_cn']}）。"
     )
-    lines += [
+    return [
         "## 1. 结论速览",
         "",
         f"- 直出摘要（供 Agent / Flash 模型首段原样引用）：{flash_digest}",
@@ -227,7 +264,13 @@ def render_report_markdown(
         "",
     ]
 
-    # 2. 大盘环境
+
+def market_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    meta = result["meta"]
+    asset_type = meta["asset_type"]
+    bench = result.get("market_context") or {}
+    bench_date, rs_date, bench_scope = bench_dates(bench)
+    lines: list[str] = []
     lines += ["## 2. 大盘环境（先大盘、后个股）", ""]
     if bench.get("benchmark_missing"):
         lines += [
@@ -256,11 +299,14 @@ def render_report_markdown(
         ]
         if bench.get("bench_ret1") is not None and bench.get("bench_ret5") is not None:
             lines += [f"- 基准收盘近 1 日 {bench['bench_ret1']:+.2%}，近 5 日 {bench['bench_ret5']:+.2%}。", ""]
+    bench_dec = int(((result.get("quotable_prices") or {}).get("benchmark") or {}).get("price_decimals") or _decimals(result))
+    lines += _market_layer_lines(bench, bench_dec, "个股" if asset_type == "equity" else "标的")
+    return lines
 
-    bench_dec = int(((result.get("quotable_prices") or {}).get("benchmark") or {}).get("price_decimals") or decimals)
-    lines += _market_layer_lines(ctx, bench_dec, "个股" if asset_type == "equity" else "标的")
 
-    # 3. 未来区间
+def range_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    vr = result.get("volatility_range") or {}
+    lines: list[str] = []
     audit = vr["calibration_audit"]
     horizon = int(vr["horizon_bars"])
     steps = sorted({h for h in (1, 5, 10, horizon) if 1 <= h <= horizon})
@@ -296,16 +342,72 @@ def render_report_markdown(
     if cal and not cal.get("covered", True):
         lines += [f"- {len(cal['estimated_dates'])} 个未来日期超出休市表覆盖范围（至 {cal['coverage_end']}），按工作日估算。"]
     lines += ["- 这是逐日的边际区间，不代表整条价格路径的联合概率。", ""]
+    return lines
 
-    # 4. 风控计划
+
+def ratchet_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    plan = ((result.get("plan") or {}).get("long")) or {}
     rules = plan["market_microstructure"]
-    sizing = plan["position_sizing"]
+    ratchet = plan.get("breakeven_ratchet") or {}
+    if not (ratchet.get("enabled") and ratchet.get("rule_cn")):
+        return []
+    t1_note = "，A 股受 T+1 约束自入场次日起生效" if rules["settlement"] == "T+1" else "，支持 T+0 当日止损"
+    return [
+        f"- 止损与移动保本：硬止损屏障 {price(plan['stop_loss_barrier'])}（盘中最低价触及离场{t1_note}）；"
+        f"{ratchet['rule_cn']}。"
+    ]
+
+
+def sizing_lines(result: dict[str, Any]) -> list[str]:
+    meta = result["meta"]
+    sizing = (((result.get("plan") or {}).get("long")) or {})["position_sizing"]
+    if sizing.get("recommended_shares") == 0:
+        return [
+            f"- 仓位：单笔风险 {sizing['max_risk_pct']:.2f}% 时，"
+            f"风险预算 {sizing['risk_budget_amount']:,.2f} 按止损距离折算不足最小申报 {sizing['min_order_shares']} 股，"
+            "**该计划在此账户与风险比例下没有可执行的股数**。"
+        ]
+    if sizing.get("recommended_shares") is not None:
+        return [
+            f"- 仓位：单笔风险 {sizing['max_risk_pct']:.2f}% 时，"
+            f"按入场区上沿到止损的距离（含交易成本）计算为 **{sizing['recommended_shares']} 股**"
+            f"（约 {sizing['estimated_notional']:,.2f} {meta['currency']}，触及止损约亏 {sizing['max_loss_at_stop']:,.2f} {meta['currency']}）；"
+            f"{sizing['gap_risk_note']}。"
+        ]
+    if sizing.get("reason"):
+        return [f"- 仓位：{sizing['reason']}"]
+    return []
+
+
+def rating_note_lines(result: dict[str, Any]) -> list[str]:
+    verdict = result.get("verdict") or {}
+    if verdict.get("risk_veto"):
+        return ["- 风控已否决：以上点位只用于观察与复核，不构成做多建议。"]
+    if verdict.get("action") not in ("LONG_CONFIRMED", "WATCH_LONG_SETUP"):
+        return ["- 非做多评级提示：当前未触发做多确认，以下点位仅作结构观察与条件触发参考，当前不构成买入建议。"]
+    return []
+
+
+def anti_quant_lines(result: dict[str, Any]) -> list[str]:
+    traps = ((result.get("verdict") or {}).get("anti_quant_traps")) or {}
+    return [f"- 反量化收割风险提示：{w}。" for w in traps.get("warnings_cn") or []]
+
+
+def risk_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    meta = result["meta"]
+    asset_type = meta["asset_type"]
+    verdict = result.get("verdict") or {}
+    plan_all = result.get("plan") or {}
+    plan = plan_all.get("long") or {}
+    rules = plan["market_microstructure"]
+    zone_label = plan_zone_label(result)
+    lines: list[str] = []
     lines += [
         "## 4. 风控计划（三重屏障）",
         "",
         RISK_LEAD_CN,
         "",
-        f"| 计划类型 | {plan_zone_label} | 止损 | TP1 | TP2 | 时间屏障 | 扣费后盈亏比 |",
+        f"| 计划类型 | {zone_label} | 止损 | TP1 | TP2 | 时间屏障 | 扣费后盈亏比 |",
         "| --- | --- | --- | --- | --- | --- | --- |",
         f"| {verdict['setup_label_cn']} | {price(plan['entry_zone'][0])} ~ {price(plan['entry_zone'][1])} "
         f"| {price(plan['stop_loss_barrier'])} | {price(plan['take_profit_1'])} | {price(plan['take_profit_2'])} "
@@ -328,41 +430,16 @@ def render_report_markdown(
         f"印花税 买 {rules.get('stamp_duty_buy_bps', 0.0):g} / 卖 {rules['stamp_duty_sell_bps']:g} bps",
     ]
     lines += [f"- 交易制度：{'；'.join(rule_bits)}。"]
-    ratchet = plan.get("breakeven_ratchet") or {}
-    if ratchet.get("enabled") and ratchet.get("rule_cn"):
-        t1_note = "，A 股受 T+1 约束自入场次日起生效" if rules["settlement"] == "T+1" else "，支持 T+0 当日止损"
-        lines += [
-            f"- 止损与移动保本：硬止损屏障 {price(plan['stop_loss_barrier'])}（盘中最低价触及离场{t1_note}）；"
-            f"{ratchet['rule_cn']}。"
-        ]
+    lines += ratchet_lines(result, price)
     if rules.get("lot_size_source") == "ASSUMED_DEFAULT":
         lines += ["- 港股每手股数为假设值（100 股），下单前请向券商核对。"]
     if rules.get("settlement_note"):
         lines += [f"- 注意：{rules['settlement_note']}。"]
     if rules.get("day_trading_rule"):
         lines += [f"- 日内交易：{rules['day_trading_rule']}。"]
-    if sizing.get("recommended_shares") == 0:
-        lines += [
-            f"- 仓位：单笔风险 {sizing['max_risk_pct']:.2f}% 时，"
-            f"风险预算 {sizing['risk_budget_amount']:,.2f} 按止损距离折算不足最小申报 {sizing['min_order_shares']} 股，"
-            "**该计划在此账户与风险比例下没有可执行的股数**。"
-        ]
-    elif sizing.get("recommended_shares") is not None:
-        lines += [
-            f"- 仓位：单笔风险 {sizing['max_risk_pct']:.2f}% 时，"
-            f"按入场区上沿到止损的距离（含交易成本）计算为 **{sizing['recommended_shares']} 股**"
-            f"（约 {sizing['estimated_notional']:,.2f} {meta['currency']}，触及止损约亏 {sizing['max_loss_at_stop']:,.2f} {meta['currency']}）；"
-            f"{sizing['gap_risk_note']}。"
-        ]
-    elif sizing.get("reason"):
-        lines += [f"- 仓位：{sizing['reason']}"]
-    if verdict.get("risk_veto"):
-        lines += ["- 风控已否决：以上点位只用于观察与复核，不构成做多建议。"]
-    elif verdict.get("action") not in ("LONG_CONFIRMED", "WATCH_LONG_SETUP"):
-        lines += ["- 非做多评级提示：当前未触发做多确认，以下点位仅作结构观察与条件触发参考，当前不构成买入建议。"]
-    aq_traps = verdict.get("anti_quant_traps") or {}
-    for aq_w in aq_traps.get("warnings_cn") or []:
-        lines += [f"- 反量化收割风险提示：{aq_w}。"]
+    lines += sizing_lines(result)
+    lines += rating_note_lines(result)
+    lines += anti_quant_lines(result)
     defense = plan_all.get("holder_defense") or {}
     if defense.get("available"):
         lines += ["", "**持仓防守计划**（已持有该标的时参考）", ""] + [f"- {r}" for r in defense["rules"]]
@@ -388,8 +465,13 @@ def render_report_markdown(
     elif short.get("reason") and asset_type != "index":
         lines += ["", f"- 做空：{short['reason']}。"]
     lines += [""]
+    return lines
 
-    # 5. 结构与条件推演
+
+def paths_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    st = result.get("structure") or {}
+    sc = result.get("scenarios") or {}
+    lines: list[str] = []
     wedge = st["channel"]
     sp = sc["paths"]
     lines += [
@@ -408,6 +490,12 @@ def render_report_markdown(
         f"| {_cell(sp['bear']['invalidation'])} |",
         "",
     ]
+    return lines
+
+
+def scenario_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    sc = result.get("scenarios") or {}
+    lines: list[str] = []
     multi_scenarios = sc.get("active") or []
     if multi_scenarios:
         lines += [
@@ -433,6 +521,12 @@ def render_report_markdown(
             f"- 现价 {sc['min_trigger_distance_atr']} 个 ATR 以内正在争夺的价位：{items}。这些价位只描述结构争夺。"
             "已有仓位的减仓与止损条件见第 4 节持仓防守计划。"
         ]
+    return lines
+
+
+def wave_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    st = result.get("structure") or {}
+    lines: list[str] = []
     counts = [wc for wc in (st.get("wave_counts") or []) if wc.get("role") == "主计数"] or (st.get("wave_counts") or [])[:1]
     if counts:
         lines += ["", "| 浪型计数 | A 浪 | B 浪终点 | C 浪进度 | 1.0 倍测算位 | 否定条件 |", "| --- | --- | --- | --- | --- | --- |"]
@@ -445,6 +539,12 @@ def render_report_markdown(
                 f"| {price(lvl_1['price']) if lvl_1 else '—'}（{lvl_1['state'] if lvl_1 else '—'}） | {_cell(wc['count_invalidation']['text'])} |"
             ]
     lines += [""]
+    return lines
+
+
+def level_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    st = result.get("structure") or {}
+    lines: list[str] = []
     ladder = st.get("key_levels") or {}
     res = [f"{price(x['price'])}（{'/'.join(x['sources'])}）" for x in (ladder.get("resistances") or [])[:3]]
     sup = [f"{price(x['price'])}（{'/'.join(x['sources'])}）" for x in (ladder.get("supports") or [])[:3]]
@@ -453,9 +553,25 @@ def render_report_markdown(
         f"- 下方支撑（由近到远）：{'；'.join(sup) if sup else '无'}",
         "",
     ]
-    lines += _tested_zone_lines(st.get("tested_zones"), price)
+    return lines
 
-    # 6. 形态与信号证据
+
+def structure_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    st = result.get("structure") or {}
+    return (
+        paths_lines(result, price)
+        + scenario_lines(result, price)
+        + wave_lines(result, price)
+        + level_lines(result, price)
+        + _tested_zone_lines(st.get("tested_zones"), price)
+    )
+
+
+def evidence_lines(result: dict[str, Any], price: Callable[[Any], str]) -> list[str]:
+    meta = result["meta"]
+    st = result.get("structure") or {}
+    verdict = result.get("verdict") or {}
+    lines: list[str] = []
     lines += ["## 6. 形态与信号证据（公式可复核）", ""]
     struct_bars = int((meta.get("request") or {}).get("structure_bars") or 120)
     patterns = [
@@ -494,8 +610,11 @@ def render_report_markdown(
     if not patterns and not breaks and not any(s.get("direction") != "NEUTRAL" for s in verdict.get("strategy_signals") or []):
         lines += ["- 当前窗口未触发蜡烛形态、背离或策略信号。"]
     lines += [""]
+    return lines
 
-    # 7. 回测
+
+def backtest_lines(backtest: dict[str, Any] | None) -> list[str]:
+    lines: list[str] = []
     if backtest:
         bt = backtest.get("backtest") or {}
         audit_bt = backtest.get("causal_replay_audit") or {}
@@ -573,8 +692,11 @@ def render_report_markdown(
                 f"（检查 {audit_bt.get('checked_cutoffs')} 个截面，差异 {audit_bt.get('mismatches_count')} 处）。"
             ]
         lines += [""]
+    return lines
 
-    # 8. 文件
+
+def files_lines(result: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
     paths = result.get("files") or {}
     file_labels = (
         ("report_md", "本报告"),
@@ -588,6 +710,25 @@ def render_report_markdown(
     if listed:
         sec_hdr = "## 8. 产物文件"
         lines += [sec_hdr, ""] + [f"- {label}：`{path}`" for label, path in listed] + [""]
+    return lines
 
-    lines += ["---", f"*{DISCLAIMER}*", ""]
+
+def render_report_markdown(
+    result: dict[str, Any],
+    backtest: dict[str, Any] | None = None,
+) -> str:
+    lines = header_lines(result)
+    if result["quality"]["status"] == "UNAVAILABLE":
+        return "\n".join(lines + unavailable_lines())
+    price = price_formatter(result)
+    lines += veto_lines(result) + notes_lines(result)
+    lines += summary_lines(result, price)
+    lines += market_lines(result, price)
+    lines += range_lines(result, price)
+    lines += risk_lines(result, price)
+    lines += structure_lines(result, price)
+    lines += evidence_lines(result, price)
+    lines += backtest_lines(backtest)
+    lines += files_lines(result)
+    lines += disclaimer_lines()
     return "\n".join(lines)
