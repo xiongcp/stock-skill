@@ -116,6 +116,8 @@ kline-structure-chart/
     ├── test_market_structure.py      # 大盘结构与周期层：阶段规则、对齐关系、决策不变、契约与呈现（录制真实行情）
     ├── test_tested_zones.py          # 多次测试价区：固定样例、性质与边界、决策不变、报告与看板呈现（录制真实行情）
     ├── test_v6_contract.py           # v6 输出契约：去预测化、schema、体积预算与命令行信封
+    ├── token_budget.py               # 估算单位 est() 与 token 预算常量（规格 2026-12-02 第 3.1 节）
+    ├── test_token_budget.py          # SKILL.md、精简回复、命令行信封、查询主题、股票池与告警输出的 token 预算
     ├── test_tv_features.py           # TradingView 复刻功能回归：扩展指标、CHoCH/溢折价区、多周期矩阵、交互看板、Watchlist 扫描与告警巡检
     ├── check_days_invariance.py      # 跨展示窗口 (60~500日) 结构层不变性回归校验
     ├── record_fixtures.py            # 联网录制真实行情 fixture（手动执行）
