@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +102,45 @@ _LINT_PRICE_BEFORE_RE = re.compile(
     r"|(?<![\d.])(\d+(?:\.\d+)?)\s*(?:元|港元|美元|港币)?\s*(?:买入|卖出|建仓|加仓|减仓|止损|止盈|挂单|入场|抄底|离场|低吸)"
 )
 VETO_HEAD_CHARS = 250
+# 每个检查点一个固定代码（references/reply-contract.md 列出全表）；hint 是给 Agent 的修改提示
+RULE_HINTS: dict[str, str] = {
+    "EMPTY_RESPONSE": "回复为空：原样发送精简回复 brief，或发送完整报告。",
+    "UNAVAILABLE_PRICE": "数据不可用：删除全部价位、区间与交易计划，只说明数据不可用并附免责声明。",
+    "PARTIAL_NOT_TOP": "把【数据说明（PARTIAL）：…】放在回复前 500 个字符内（精简回复已按此排列）。",
+    "SESSION_CONTEXT_INVALID": "session-context 文件格式或字段有误，按 references/reply-contract.md 的字段表修正后重试。",
+    "SESSION_EVIDENCE_MISSING": "把 session-context 核对出的标准行原样写进回复。",
+    "SESSION_EVIDENCE_EXTRA": "删除未经 session-context 核对的持仓、成交或盘中规则行。",
+    "SESSION_CONTEXT_REQUIRED": "写已确认持仓、成交或盘中规则前，先用 --session-context 提供依据；没有依据就删除这些行。",
+    "ACCOUNT_FIELD_UNVERIFIED": "持仓数量、成本、成交价等字段只能使用经 session-context 核对的标准行。",
+    "BENCHMARK_LAG_NOT_TOP": "在回复前 500 个字符内写明数据截至、基准截至、相对强弱截至三个日期与「基准待同日确认」（精简回复的数据段已包含）。",
+    "VETO_MISSING": "回复必须写出「风控否决」：原样使用精简回复置顶的【风控否决：…】。",
+    "VETO_AFTER_PLAN": "把【风控否决：…】移到「风控计划」之前。",
+    "VETO_NOT_TOP": "把【风控否决：…】移到回复前 250 个字符内；补充句放在置顶提示之后。",
+    "VETO_BUY_ADVICE": "风控否决时不得给出买入、建仓、加仓等建议，点位只能说成观察位。",
+    "SHARES_WITHOUT_SIZING": "报告没有给出建议股数，删除自行换算的买入股数。",
+    "FORBIDDEN_TERM": "规则分、状态分不是胜率、概率或置信度，Volume Profile 不是真实持仓筹码：改用报告原文措辞。",
+    "TOUCH_COUNT_CLAIM": "测试次数只是计数，删除「支撑更强」「更可靠」「更容易破」之类的推断。",
+    "UNVALIDATED_PROBABILITY": "删除概率、把握、大概率之类的说法；唯一可引用的是带样本量与 95% 区间的回测成交胜率。",
+    "BACKTEST_RATE_MISMATCH": "回测胜率必须与 backtest.json 一致：按精简回复的回测行原样引用。",
+    "BACKTEST_SMALL_SAMPLE_NO_N": "小样本回测胜率要在同一句写出成交笔数。",
+    "BACKTEST_SMALL_SAMPLE_CLAIM": "成交笔数少于 30 时，不得说成达标、证明或充分证据。",
+    "NEXT_SESSION_LIMIT": "次日价位必须落在 plan.next_session_limits 的可达价域内：超出的删除，或说明次日不可达。",
+    "WAVE_LEVEL_AS_TARGET": "浪型测算位不是目标位：目标位只能用 TP1、TP2 或路径目标。",
+    "PRICE_NOT_WHITELISTED": "价格只能原样引用 result.json 中的价位。",
+    "DISCLAIMER_MISSING": "在回复末尾加上「以上为规则化技术分析，仅供研究参考，不构成投资建议。」",
+}
+# 片段模式（--text）跳过的整篇检查：置顶位置、免责声明与 session-context 对账只对完整回复有意义
+WHOLE_TEXT_RULES: frozenset[str] = frozenset({
+    "PARTIAL_NOT_TOP",
+    "SESSION_CONTEXT_INVALID",
+    "SESSION_EVIDENCE_MISSING",
+    "SESSION_EVIDENCE_EXTRA",
+    "BENCHMARK_LAG_NOT_TOP",
+    "VETO_MISSING",
+    "VETO_AFTER_PLAN",
+    "VETO_NOT_TOP",
+    "DISCLAIMER_MISSING",
+})
 # 买入/建仓语境下的股数（「每手 100 股」「最小申报 200 股」等制度描述不在此列）
 _BUY_SHARES_RE = re.compile(r"(?:买入|买进|建仓|加仓|开仓|仓位|可买|买|低吸|挂单)[^。；\n股手]{0,8}?\d[\d,]*\s*股")
 # 子句级匹配：允许价格/介词插在建议与动作之间，覆盖「可于…建仓」「逢低吸纳」等话术。
@@ -153,18 +193,85 @@ def _unvalidated_probability_hits(text: str) -> list[str]:
     return hits
 
 
-def lint_agent_response(
+def _price_labels(report: dict[str, Any]) -> list[tuple[float, str]]:
+    """白名单中能对应到字段的价位及其名称（路径触发条件是文字，没有单独的价格字段）。"""
+    plan = report.get("plan") or {}
+    long_plan = plan.get("long") or {}
+    scen = report.get("scenarios") or {}
+    paths = scen.get("paths") or {}
+    vr = report.get("volatility_range") or {}
+    struct = report.get("structure") or {}
+    levels = struct.get("key_levels") or {}
+    out: list[tuple[float, str]] = []
+
+    def put(value: Any, label: str) -> None:
+        if value is not None:
+            out.append((float(value), label))
+
+    zone = long_plan.get("entry_zone") or [None, None]
+    put(zone[0], "入场区下沿")
+    put(zone[1], "入场区上沿")
+    put(long_plan.get("stop_loss_barrier"), "止损")
+    put(long_plan.get("take_profit_1"), "TP1")
+    put(long_plan.get("take_profit_2"), "TP2")
+    put((paths.get("bull") or {}).get("target_price"), "上攻目标")
+    put((paths.get("bear") or {}).get("target_price"), "下探目标")
+    rng = (paths.get("neutral") or {}).get("range") or [None, None]
+    put(rng[0], "震荡区间下沿")
+    put(rng[1], "震荡区间上沿")
+    put((scen.get("breakout_level") or {}).get("price"), "突破位")
+    put((scen.get("breakdown_level") or {}).get("price"), "跌破位")
+    if vr.get("q10"):
+        put(vr["q10"][-1], "80% 区间下沿")
+    if vr.get("q90"):
+        put(vr["q90"][-1], "80% 区间上沿")
+    put(struct.get("last_close"), "最新收盘")
+    for item in levels.get("resistances") or []:
+        put(item.get("price"), "压力位")
+    for item in levels.get("supports") or []:
+        put(item.get("price"), "支撑位")
+    return out
+
+
+def _price_hint(cand: float, report: dict[str, Any]) -> str:
+    whitelist = report.get("quotable_prices") or {}
+    decimals = int(whitelist.get("price_decimals") or 2)
+    tol = float(whitelist.get("tolerance") or 0.01)
+    labels = _price_labels(report)
+    nearest = sorted({float(p) for p in whitelist.get("prices") or []}, key=lambda p: abs(p - cand))[:3]
+
+    def describe(p: float) -> str:
+        label = next((lab for v, lab in labels if abs(v - p) <= tol), None)
+        return f"{p:.{decimals}f}" + (f"（{label}）" if label else "")
+
+    head = f"白名单中最接近的价位：{'、'.join(describe(p) for p in nearest)}。" if nearest else ""
+    return head + RULE_HINTS["PRICE_NOT_WHITELISTED"]
+
+
+def lint_agent_response_detailed(
     response_text: str,
     report: dict[str, Any],
     backtest: dict[str, Any] | None = None,
     prev_reports: list[dict[str, Any]] | None = None,
     session_context: dict[str, Any] | None = None,
-) -> list[str]:
-    """校验 Agent 回复文本，返回违规列表（空列表表示合规）。"""
-    errors: list[str] = []
+    fragment: bool = False,
+) -> list[dict[str, str]]:
+    """校验 Agent 回复文本，返回带规则代码的违规明细（空列表表示合规）；fragment=True 跳过整篇检查。"""
+    found: list[dict[str, str]] = []
+
+    def add(rule: str, message: str, snippet: str = "", sentence: str = "", hint: str | None = None) -> None:
+        found.append({
+            "rule": rule,
+            "message": message,
+            "snippet": snippet,
+            "sentence": sentence.strip(),
+            "hint": RULE_HINTS[rule] if hint is None else hint,
+        })
+
     text = (response_text or "").strip()
     if not text:
-        return ["回复文本为空"]
+        add("EMPTY_RESPONSE", "回复文本为空")
+        return found
 
     quality = report.get("quality") or {}
     q_status = str(quality.get("status") or "OK")
@@ -178,14 +285,14 @@ def lint_agent_response(
     # 1. UNAVAILABLE 检查
     if q_status == "UNAVAILABLE":
         if any(pat.search(text) for pat in (CONTEXT_PRICE_RE, _LINT_PRICE_AFTER_RE, _LINT_PRICE_COMPARE_RE, _LINT_PRICE_BEFORE_RE)):
-            errors.append("quality.status == UNAVAILABLE 时，严禁在回复中输出任何具体价格点位或交易计划")
-        return errors
+            add("UNAVAILABLE_PRICE", "quality.status == UNAVAILABLE 时，严禁在回复中输出任何具体价格点位或交易计划")
+        return found
 
     # 2. PARTIAL 告警置顶检查
     if q_status == "PARTIAL":
         head = text[:500]
         if not any(tok in head for tok in ("PARTIAL", "数据说明", "数据质量", "缺少大盘", "来源待核验", "本地文件")):
-            errors.append("quality.status == PARTIAL 时，必须在回复前部披露数据质量告警")
+            add("PARTIAL_NOT_TOP", "quality.status == PARTIAL 时，必须在回复前部披露数据质量告警")
     market_context = report.get("market_context") or {}
     meta = report.get("meta") or {}
     expected_lines: list[str] = []
@@ -195,17 +302,18 @@ def lint_agent_response(
         try:
             expected_lines = session_evidence_lines(session_context, meta["symbol"])
         except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
-            errors.append(f"盘中及持仓依据无效：{exc}")
+            add("SESSION_CONTEXT_INVALID", f"盘中及持仓依据无效：{exc}")
         else:
             missing = [line for line in expected_lines if line not in provided]
-            errors.extend(f"盘中及持仓依据要求原样提供：{line}" for line in missing)
+            for line in missing:
+                add("SESSION_EVIDENCE_MISSING", f"盘中及持仓依据要求原样提供：{line}", snippet=line)
             if not missing and sorted(provided) != sorted(expected_lines):
-                errors.append("盘中及持仓对账包含多余或未核验的记录")
+                add("SESSION_EVIDENCE_EXTRA", "盘中及持仓对账包含多余或未核验的记录")
     elif provided:
-        errors.append("已确认持仓、成交与盘中规则状态需提供 session-context")
+        add("SESSION_CONTEXT_REQUIRED", "已确认持仓、成交与盘中规则状态需提供 session-context", snippet=provided[0])
     analysis_text = "\n".join(line for line in text.splitlines() if line.strip() not in expected_lines)
-    if _ACCOUNT_FIELD_RE.search(analysis_text):
-        errors.append("持仓及成交字段必须使用经 session-context 核对的标准行")
+    if (m_acct := _ACCOUNT_FIELD_RE.search(analysis_text)) is not None:
+        add("ACCOUNT_FIELD_UNVERIFIED", "持仓及成交字段必须使用经 session-context 核对的标准行", snippet=m_acct.group(0).strip())
     if market_context.get("benchmark_lag_sessions"):
         head = text[:500]
         required = (
@@ -215,26 +323,26 @@ def lint_agent_response(
         )
         rs_date = market_context.get("relative_strength_as_of")
         if any(part not in head for part in required) or (rs_date and f"相对强弱截至 {rs_date}" not in head):
-            errors.append("基准时效需在回复前部披露标的、基准与相对强弱各自截止日，以及「基准待同日确认」")
+            add("BENCHMARK_LAG_NOT_TOP", "基准时效需在回复前部披露标的、基准与相对强弱各自截止日，以及「基准待同日确认」")
 
     # 3. 风控否决置顶检查
     if veto:
         if "风控否决" not in text and "风控已否决" not in text:
-            errors.append("risk_veto == true 时，回复必须明确写出「风控否决」")
+            add("VETO_MISSING", "risk_veto == true 时，回复必须明确写出「风控否决」")
         first_veto = min(
             (pos for pos in (text.find("风控否决"), text.find("风控已否决")) if pos >= 0),
             default=-1,
         )
         first_plan = text.find("风控计划")
         if first_veto >= 0 and first_plan >= 0 and first_veto > first_plan:
-            errors.append("risk_veto == true 时，「风控否决」提示必须出现在「风控计划」之前")
+            add("VETO_AFTER_PLAN", "risk_veto == true 时，「风控否决」提示必须出现在「风控计划」之前")
         if first_veto > VETO_HEAD_CHARS:
-            errors.append(f"risk_veto == true 时，「风控否决」必须置顶（出现在回复前 {VETO_HEAD_CHARS} 个字符内）")
+            add("VETO_NOT_TOP", f"risk_veto == true 时，「风控否决」必须置顶（出现在回复前 {VETO_HEAD_CHARS} 个字符内）")
         for m_buy in _VETO_POSITIVE_BUY_RE.finditer(text):
             sent_start = max((sm.end() for sm in _SENTENCE_SPLIT_RE.finditer(text, 0, m_buy.start())), default=0)
             before_buy = text[sent_start : m_buy.start()]
             if not _NEGATION_RE.search(before_buy) and not _NEGATION_RE.search(m_buy.group(0)):
-                errors.append(f"risk_veto == true 时，严禁给出做多/买入建议: {m_buy.group(0)!r}")
+                add("VETO_BUY_ADVICE", f"risk_veto == true 时，严禁给出做多/买入建议: {m_buy.group(0)!r}", m_buy.group(0), _sentence_around(text, m_buy.start(), m_buy.end()))
 
     # 3b. 报告没有给出建议股数（风控否决、评级非做多或未给账户净值）时，回复不得自行换算买入股数
     sizing = long_plan.get("position_sizing") or {}
@@ -243,7 +351,7 @@ def lint_agent_response(
             sent_sh = _sentence_around(analysis_text, m_sh.start(), m_sh.end())
             # 「每手 100 股」「按 100 股/手假设」「最小申报 200 股」是制度说明，不是建议买入股数。
             if not any(tok in sent_sh for tok in ("假设", "每手", "最小申报", "步长", "交易制度", "股/手")):
-                errors.append(f"报告未给出建议股数（{sizing.get('reason') or '无账户净值'}），回复不得出现买入股数: {m_sh.group(0)!r}")
+                add("SHARES_WITHOUT_SIZING", f"报告未给出建议股数（{sizing.get('reason') or '无账户净值'}），回复不得出现买入股数: {m_sh.group(0)!r}", m_sh.group(0), sent_sh)
                 break
 
     # 4. 禁用术语检查
@@ -253,7 +361,7 @@ def lint_agent_response(
             sent_start = max((sm.end() for sm in _SENTENCE_SPLIT_RE.finditer(text, 0, hit.start())), default=0)
             before_hit = text[sent_start : hit.start()]
             if not _NEGATION_RE.search(hit.group(0)) and not _NEGATION_RE.search(before_hit):
-                errors.append(f"检测到违规表述: {hit.group(0)!r}（禁止将规则分称为胜率/概率/置信度，禁止将成交分布称为真实持仓筹码）")
+                add("FORBIDDEN_TERM", f"检测到违规表述: {hit.group(0)!r}（禁止将规则分称为胜率/概率/置信度，禁止将成交分布称为真实持仓筹码）", hit.group(0), _sentence_around(text, hit.start(), hit.end()))
                 break
     for pat in _TOUCH_COUNT_PHRASES:
         for hit in pat.finditer(text):
@@ -262,12 +370,10 @@ def lint_agent_response(
             if _TOUCH_AFTER_BREAK_RE.search(hit.group(0)):
                 continue
             if not _TOUCH_NEGATION_RE.search(text[sent_start : hit.end()]):
-                errors.append(f"检测到违规表述: {hit.group(0)!r}（测试次数只是计数，不得说成支撑压力更强、更可靠或更容易破）")
+                add("TOUCH_COUNT_CLAIM", f"检测到违规表述: {hit.group(0)!r}（测试次数只是计数，不得说成支撑压力更强、更可靠或更容易破）", hit.group(0), _sentence_around(text, hit.start(), hit.end()))
                 break
     for hit in dict.fromkeys(_unvalidated_probability_hits(text)):
-        errors.append(
-            f"检测到未经校验的概率/确定性表述: {hit!r}（只允许引用带 95% 区间的回测胜率）"
-        )
+        add("UNVALIDATED_PROBABILITY", f"检测到未经校验的概率/确定性表述: {hit!r}（只允许引用带 95% 区间的回测胜率）", snippet=hit)
 
     if backtest is not None:
         bt_node = backtest.get("backtest") if isinstance(backtest.get("backtest"), dict) else backtest
@@ -285,13 +391,13 @@ def lint_agent_response(
             raw = m_wr.group(1) or m_wr.group(2)
             val_wr = float(raw)
             if allowed_wr and not any(abs(val_wr - w) <= 0.25 for w in allowed_wr):
-                errors.append(f"回复中的回测胜率 {val_wr}% 与 backtest.json ({allowed_wr}) 不一致")
+                add("BACKTEST_RATE_MISMATCH", f"回复中的回测胜率 {val_wr}% 与 backtest.json ({allowed_wr}) 不一致", m_wr.group(0), _sentence_around(text, m_wr.start(), m_wr.end()))
             if small_sample:
                 sent = _sentence_around(text, m_wr.start(), m_wr.end())
                 if not _SAMPLE_HINT_RE.search(sent):
-                    errors.append("小样本回测胜率必须同时给出样本量 n（禁止只报百分比，n<30 不构成统计证据）")
+                    add("BACKTEST_SMALL_SAMPLE_NO_N", "小样本回测胜率必须同时给出样本量 n（禁止只报百分比，n<30 不构成统计证据）", m_wr.group(0), sent)
                 if _SMALL_SAMPLE_CLAIM_RE.search(sent) or _SMALL_SAMPLE_CLAIM_RE.search(text[m_wr.start() : min(len(text), m_wr.end() + 120)]):
-                    errors.append("小样本回测（n<30）不得被表述为达到/证明 70% 目标或作为充分证据")
+                    add("BACKTEST_SMALL_SAMPLE_CLAIM", "小样本回测（n<30）不得被表述为达到/证明 70% 目标或作为充分证据", m_wr.group(0), sent)
 
     # 5. 价格白名单检查（针对带价格语境的数值）
     whitelist = report.get("quotable_prices") or {}
@@ -342,7 +448,7 @@ def lint_agent_response(
                 for match in pattern.finditer(sentence):
                     prices = tuple(float(p) for p in match.groups() if p)
                     if prices not in reviewed and any(not limits["lower_price"] <= p <= limits["upper_price"] for p in prices):
-                        errors.append(f"次日可达价域 {limits['lower_price']} ~ {limits['upper_price']} 不含：{match.group(0)}")
+                        add("NEXT_SESSION_LIMIT", f"次日可达价域 {limits['lower_price']} ~ {limits['upper_price']} 不含：{match.group(0)}", match.group(0), sentence)
                     reviewed.add(prices)
     for m_tp in _TARGET_ROLE_PRICE_RE.finditer(cleaned):
         sent = _sentence_around(cleaned, m_tp.start(), m_tp.end())
@@ -353,7 +459,7 @@ def lint_agent_response(
             price_in_whitelist(cand_tp, wave_only_prices, wl_tol)
             and not price_in_whitelist(cand_tp, valid_target_prices, wl_tol)
         ):
-            errors.append(f"不得把浪型测算位 {cand_tp} 当作目标位/目标价: {m_tp.group(0)!r}")
+            add("WAVE_LEVEL_AS_TARGET", f"不得把浪型测算位 {cand_tp} 当作目标位/目标价: {m_tp.group(0)!r}", m_tp.group(0), sent)
     seen_spans: set[tuple[int, int]] = set()
     for pat in (CONTEXT_PRICE_RE, _LINT_PRICE_AFTER_RE, _LINT_ZONE_PRICE_RE, _LINT_PRICE_COMPARE_RE, _LINT_PRICE_BEFORE_RE):
         for m in pat.finditer(cleaned):
@@ -374,31 +480,59 @@ def lint_agent_response(
                     ctx_sent = ctx_sent.replace(noise, "")
             if bench_prices and price_in_whitelist(cand, bench_prices, bench_tol) and any(w in ctx_sent for w in bench_words):
                 continue
-            if msg not in errors:
-                errors.append(msg)
+            if all(f["message"] != msg for f in found):
+                add("PRICE_NOT_WHITELISTED", msg, m.group(0), sent, hint=_price_hint(cand, report))
 
     # 6. 免责声明检查
     if "不构成投资建议" not in text:
-        errors.append("回复缺少免责声明（「不构成投资建议」）")
+        add("DISCLAIMER_MISSING", "回复缺少免责声明（「不构成投资建议」）")
 
-    return errors
+    if fragment:
+        found = [f for f in found if f["rule"] not in WHOLE_TEXT_RULES]
+    return found
 
 
-def main() -> None:
+def lint_agent_response(
+    response_text: str,
+    report: dict[str, Any],
+    backtest: dict[str, Any] | None = None,
+    prev_reports: list[dict[str, Any]] | None = None,
+    session_context: dict[str, Any] | None = None,
+) -> list[str]:
+    """校验 Agent 回复文本，返回违规列表（空列表表示合规）。"""
+    return [f["message"] for f in lint_agent_response_detailed(response_text, report, backtest, prev_reports, session_context)]
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Lint agent response markdown against result.json contract")
     parser.add_argument("--result", required=True, help="Path to *_result.json")
-    parser.add_argument("--response", required=True, help="Path to markdown/text response file")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--response", default=None, help="回复文件路径；- 表示从标准输入读取")
+    source.add_argument(
+        "--text", default=None,
+        help="片段模式：只校验补充句的句子级规则（价格白名单、概率与禁用措辞等），跳过置顶、免责声明与对账等整篇检查",
+    )
     parser.add_argument("--backtest", default=None, help="Optional path to *_backtest.json")
     parser.add_argument("--prev-result", action="append", default=[], help="Optional previous *_result.json path(s) for cross-day comparison")
     parser.add_argument("--session-context", default=None, help="Optional confirmed position, fill and completed-bar evidence JSON")
-    args = parser.parse_args()
+    parser.add_argument("--format", choices=["text", "json"], default="text", help="json：输出 {status, symbol, violations[{rule, message, snippet, sentence, hint}]}")
+    args = parser.parse_args(argv)
 
     res_path = Path(args.result)
-    resp_path = Path(args.response)
     if not res_path.exists():
         raise SystemExit(f"[INVALID_ARGUMENT] result file not found: {res_path}")
-    if not resp_path.exists():
-        raise SystemExit(f"[INVALID_ARGUMENT] response file not found: {resp_path}")
+    if args.text is not None and args.session_context:
+        print("[INVALID_ARGUMENT] --text 片段模式不接受 --session-context，请用 --response 校验整篇回复", file=sys.stderr)
+        return 2
+    if args.text is not None:
+        text, label = args.text, "<text>"
+    elif args.response == "-":
+        text, label = sys.stdin.read(), "<stdin>"
+    else:
+        resp_path = Path(args.response)
+        if not resp_path.exists():
+            raise SystemExit(f"[INVALID_ARGUMENT] response file not found: {resp_path}")
+        text, label = resp_path.read_text(encoding="utf-8"), str(resp_path)
 
     report = json.loads(res_path.read_text(encoding="utf-8"))
     bt = json.loads(Path(args.backtest).read_text(encoding="utf-8")) if args.backtest else None
@@ -408,16 +542,22 @@ def main() -> None:
         if not p_path.exists():
             raise SystemExit(f"[INVALID_ARGUMENT] prev-result file not found: {p_path}")
         prev_reports.append(json.loads(p_path.read_text(encoding="utf-8")))
-    text = resp_path.read_text(encoding="utf-8")
-
     context = json.loads(Path(args.session_context).read_text(encoding="utf-8")) if args.session_context else None
     if args.session_context and not isinstance(context, dict):
         raise SystemExit("[INVALID_ARGUMENT] session-context 必须为 JSON 对象")
-    errors = lint_agent_response(text, report, backtest=bt, prev_reports=prev_reports, session_context=context)
-    if errors:
-        raise SystemExit(f"[RESPONSE_CONTRACT_VIOLATION] 回复校验未通过（共 {len(errors)} 项）：{'；'.join(errors)}")
-    print(json.dumps({"status": "OK", "symbol": report["meta"]["symbol"], "response": str(resp_path)}, ensure_ascii=False))
+
+    found = lint_agent_response_detailed(
+        text, report, backtest=bt, prev_reports=prev_reports, session_context=context, fragment=args.text is not None
+    )
+    symbol = report["meta"]["symbol"]
+    if args.format == "json":
+        print(json.dumps({"status": "VIOLATION" if found else "OK", "symbol": symbol, "violations": found}, ensure_ascii=False))
+        return 1 if found else 0
+    if found:
+        raise SystemExit(f"[RESPONSE_CONTRACT_VIOLATION] 回复校验未通过（共 {len(found)} 项）：{'；'.join(f['message'] for f in found)}")
+    print(json.dumps({"status": "OK", "symbol": symbol, "response": label}, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
