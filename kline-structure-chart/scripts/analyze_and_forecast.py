@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -44,6 +45,37 @@ EXIT_INVALID_ARGUMENT = 2
 EXIT_DATA_UNAVAILABLE = 3
 EXIT_INSUFFICIENT_HISTORY = 4
 _ENVELOPE_VERDICT_KEYS = ("action", "action_cn", "risk_veto", "veto_reasons", "rule_score", "rating_cn", "headline_cn")
+
+BACKTEST_CACHE_VERSION = 1  # 回测载荷结构或回测算法变化时加 1，使旧缓存全部失效
+_CACHE_IGNORED_REQUEST_KEYS = ("display_bars", "color_scheme")  # 只影响展示，不影响回测
+
+
+def backtest_cache_key(bundle: dict[str, Any], request: dict[str, Any], backtest_step: int) -> str:
+    """回测缓存键：整个行情包 + 除展示参数外的全部请求参数 + 步长 + 版本（规格 2026-12-02 第 5.4 节）。
+
+    run_plan_backtest 读取行情包的 provenance 与 extra_context，因果回放审计还沿用盘中K线，
+    只列举部分字段无法保证"键相同则结果相同"，所以对整包取哈希。
+    """
+    payload = {
+        "cache_version": BACKTEST_CACHE_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "bundle": bundle,
+        "request": {k: v for k, v in request.items() if k not in _CACHE_IGNORED_REQUEST_KEYS},
+        "backtest_step": int(backtest_step),
+    }
+    blob = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _read_backtest_cache(path: Path) -> dict[str, Any] | None:
+    """读不到、损坏或结构不对都当作未命中。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("backtest"), dict) and "causal_replay_audit" in data:
+        return data
+    return None
 
 
 def _fail(code: str, message: str, exit_code: int, candidates: list[dict[str, Any]] | None = None) -> int:
@@ -121,7 +153,12 @@ def run_pipeline(
     report["rendered_paths"] = {key: str(p.resolve()) for key, p in paths.items()}
 
     bt_payload: dict[str, Any] | None = None
+    cache_path: Path | None = None
     if run_backtest:
+        cache_path = output_dir / ".cache" / "backtest" / f"{backtest_cache_key(bundle, request, backtest_step)}.json"
+        bt_payload = _read_backtest_cache(cache_path)
+        report["backtest_cache"] = "hit" if bt_payload is not None else "miss"
+    if run_backtest and bt_payload is None:
         bt_res = run_plan_backtest(
             bundle,
             request,
@@ -175,6 +212,10 @@ def run_pipeline(
         volume_profile=report.get("volume_profile"),
     )
     report["legacy_summary"] = legacy_summary
+    if cache_path is not None and report.get("backtest_cache") == "miss":
+        # 自检通过后才写缓存：自检失败时输出目录不留任何文件
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(bt_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     if bt_payload is not None:
         paths["backtest_json"].write_text(json.dumps(bt_payload, ensure_ascii=False, indent=2), encoding="utf-8")
     render_html(result, chart, paths["dashboard_html"])
@@ -294,6 +335,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     if resolved:
         envelope["resolved"] = resolved
+    if "backtest_cache" in report:
+        envelope["backtest_cache"] = report["backtest_cache"]
     print(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")))
     return 0
 

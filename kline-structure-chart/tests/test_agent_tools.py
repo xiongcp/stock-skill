@@ -285,3 +285,71 @@ def test_alerts_export_and_check_write_files_and_print_summary(replay_recorded, 
     assert env["output"] == str(tmp_path / "alerts_check.json") and "pending" not in env
     assert env["pending_count"] == full["pending_count"] == len(full["pending"])
     assert env["triggered"] == full["triggered"] and env["errors"] == full["errors"]
+
+
+# ---------------------------------------------------------------------------
+# 回测缓存（规格第 5.4 节）
+# ---------------------------------------------------------------------------
+import copy  # noqa: E402
+
+import data_gateway  # noqa: E402
+from conftest import _ORIG_RUN_PIPELINE  # noqa: E402
+
+CACHE_REQ = {"symbol": "600519.SH", "market": "CN", "asset_type": "equity", **REQ_BASE}
+
+
+def test_backtest_cache_key_tracks_bundle_params_and_step(replay_recorded) -> None:
+    bundle = data_gateway.load_bundle(dict(CACHE_REQ), input_path=None, allow_network=True)
+    key = analyze_and_forecast.backtest_cache_key(bundle, CACHE_REQ, 40)
+    assert len(key) == 64
+    assert key == analyze_and_forecast.backtest_cache_key(copy.deepcopy(bundle), dict(CACHE_REQ), 40)
+    # 展示窗口与配色不影响回测
+    assert key == analyze_and_forecast.backtest_cache_key(bundle, {**CACHE_REQ, "display_bars": 250, "color_scheme": "us_green_up"}, 40)
+    trimmed = copy.deepcopy(bundle)
+    trimmed["target"]["bars"] = trimmed["target"]["bars"][:-1]  # 只截掉最后一根真实K线
+    assert key != analyze_and_forecast.backtest_cache_key(trimmed, CACHE_REQ, 40)
+    assert key != analyze_and_forecast.backtest_cache_key(bundle, {**CACHE_REQ, "max_risk_pct": 0.02}, 40)
+    assert key != analyze_and_forecast.backtest_cache_key(bundle, CACHE_REQ, 20)
+
+
+@pytest.mark.slow
+def test_backtest_cache_hit_miss_corrupt_and_as_of(replay_recorded, tmp_path: Path) -> None:
+    """Review Focus 4：缓存文件损坏时当作未命中重算并覆盖，回测结果与不用缓存时逐字节一致。"""
+    out = tmp_path / "out"
+    cache_dir = out / ".cache" / "backtest"
+
+    def run(req: dict) -> dict:
+        return _ORIG_RUN_PIPELINE(dict(req), output_dir=out, run_backtest=True, backtest_step=40)
+
+    first = run(CACHE_REQ)
+    bt_file = Path(first["rendered_paths"]["backtest_json"])
+    bt_bytes = bt_file.read_bytes()
+    report_bytes = Path(first["rendered_paths"]["report_md"]).read_bytes()
+    assert first["backtest_cache"] == "miss"
+    cache_files = list(cache_dir.glob("*.json"))
+    assert len(cache_files) == 1
+
+    second = run(CACHE_REQ)
+    assert second["backtest_cache"] == "hit"
+    assert bt_file.read_bytes() == bt_bytes and Path(second["rendered_paths"]["report_md"]).read_bytes() == report_bytes
+
+    cache_files[0].write_text("{not json", encoding="utf-8")
+    third = run(CACHE_REQ)
+    assert third["backtest_cache"] == "miss" and bt_file.read_bytes() == bt_bytes
+    assert json.loads(cache_files[0].read_text(encoding="utf-8"))["backtest"]  # 已重写为有效缓存
+
+    fourth = run({**CACHE_REQ, "as_of": "2026-10-14"})
+    assert fourth["backtest_cache"] == "miss" and len(list(cache_dir.glob("*.json"))) == 2
+
+
+@pytest.mark.slow
+def test_cli_envelope_reports_backtest_cache(replay_recorded, monkeypatch, tmp_path: Path, capsys) -> None:
+    # conftest 的流水线缓存会复用第一次的报告，这里换回原始 run_pipeline 才能看到真实的命中情况
+    monkeypatch.setattr(analyze_and_forecast, "run_pipeline", _ORIG_RUN_PIPELINE)
+    argv = ["--market", "CN", "--symbol", "600519.SH", "--asset-type", "equity", "--output-dir", str(tmp_path)]
+    rc, env = _cli([*argv, "--backtest", "--backtest-step", "40"], capsys)
+    assert rc == 0 and env["backtest_cache"] == "miss"
+    rc, env = _cli([*argv, "--backtest", "--backtest-step", "40"], capsys)
+    assert rc == 0 and env["backtest_cache"] == "hit"
+    rc, env = _cli(argv, capsys)
+    assert rc == 0 and "backtest_cache" not in env
